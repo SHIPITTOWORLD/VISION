@@ -39,33 +39,90 @@ def command_for(text, state, detected=False):
     return text
 
 
+def mail_grammar(names):
+    phrases = [
+        "[unk]",
+        "hey vision",
+        "read all my unread emails in",
+        "read my unread emails",
+        "read my unread mail",
+        "read all of my unread messages",
+        "read my gmail",
+        "read my emails",
+        "open my email",
+        "in chrome",
+        "chrome profile",
+        "on my",
+        "in",
+        "from",
+        "using",
+    ]
+    return phrases + [f"{name} chrome" for name in names] + [f"in {name} chrome" for name in names]
+
+
+def clarify_mail(command, candidate, names):
+    """Use local vocabulary only with independent evidence for both intent and profile."""
+    if not command or not re.match(r"^read\b", command):
+        return command
+    if not re.search(r"\b(?:unread|red|read|mail|emails?|males?|meals?)\b", command[4:]):
+        return command
+    matched = re.fullmatch(
+        r"(?:hey vision )?read (?:all (?:of )?)?my unread (?:emails?|mail|messages)(?: (?:in|from|using|on) (.+) chrome)?",
+        candidate,
+    )
+    if not matched:
+        return command
+    profile = matched[1]
+    if profile:
+        # Never substitute a grammar guess for an unrecognized account name.
+        if profile not in names or not re.search(r"\b" + re.escape(profile) + r"\b", command):
+            return command
+    elif not re.fullmatch(
+        r"read (?:all (?:of )?)?(?:my )?(?:and |in )?(?:unread|read|red) (?:to )?(?:emails?|mail|males?|meals?|messages)",
+        command,
+    ):
+        return command
+    if re.search(
+        r"\b(?:not|never|only|preview|previews|subjects|send|delete|forward|reply|outlook|except|don't)\b",
+        command,
+    ):
+        return command
+    return WAKE.sub("", candidate)
+
+
 class Decoder:
-    def __init__(self, model, rate):
+    def __init__(self, model, rate, names=()):
         import vosk
 
         self.speech = vosk.KaldiRecognizer(model, rate)
-        self.keyword = vosk.KaldiRecognizer(model, rate, json.dumps(["hey vision", "[unk]"]))
+        self.names = tuple(
+            sorted(
+                {
+                    n.strip().lower()
+                    for n in names
+                    if re.fullmatch(r"[a-zA-Z ]{1,60}", n) and n.strip()
+                }
+            )
+        )
+        self.keyword = vosk.KaldiRecognizer(model, rate, json.dumps(mail_grammar(self.names)))
         self.mode = None
 
     def feed(self, data, mode):
         if mode != self.mode:
             self.speech.Reset()
             self.keyword.Reset()
-            self.detected = False
             self.mode = mode
         if mode == "muted":
             return None
-        if mode == "ready":
-            if self.keyword.AcceptWaveform(data):
-                self.detected |= json.loads(self.keyword.Result())["text"].startswith("hey vision")
-            elif not self.detected:
-                self.detected = json.loads(self.keyword.PartialResult())["partial"].startswith(
-                    "hey vision"
-                )
+        if mode in ("active", "ready"):
+            self.keyword.AcceptWaveform(data)
         if self.speech.AcceptWaveform(data):
             text = json.loads(self.speech.Result())["text"]
-            detected, self.detected = self.detected, False
-            return command_for(text, mode, detected)
+            if mode == "speaking":
+                return command_for(text, mode)
+            candidate = json.loads(self.keyword.FinalResult())["text"]
+            command = command_for(text, mode, candidate.startswith("hey vision"))
+            return clarify_mail(command, candidate, self.names)
         return None
 
 
@@ -86,7 +143,9 @@ class Microphone:
         vosk.SetLogLevel(-1)
         model = vosk.Model(str(path))
         rate = int(sd.query_devices(kind="input")["default_samplerate"])
-        decoder = Decoder(model, rate)
+        from .quick import profiles
+
+        decoder = Decoder(model, rate, profiles().values())
         if self.stopped.is_set():
             return
         with sd.RawInputStream(samplerate=rate, channels=1, dtype="int16", latency="high") as mic:

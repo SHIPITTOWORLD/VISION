@@ -27,7 +27,7 @@ def test():
         Add-Type -AssemblyName System.Speech
         $s=New-Object System.Speech.Synthesis.SpeechSynthesizer
         $i=0
-        foreach($sentence in 'Hey Vision', 'Hey Vision open my email', 'open calculator', 'the weather is sunny', 'Hey Vision stop') {
+        foreach($sentence in 'Hey Vision', 'Hey Vision open my email', 'open calculator', 'the weather is sunny', 'Hey Vision stop', 'Hey Vision read all my unread emails in August Chrome') {
           $s.SetOutputToWaveFile((Join-Path $pwd "$i.wav"))
           $s.Speak($sentence)
           $s.SetOutputToNull()
@@ -40,12 +40,12 @@ def test():
             check=True,
         )
         results = []
-        for i, mode in enumerate(["ready", "ready", "active", "ready", "speaking"]):
+        for i, mode in enumerate(["ready", "ready", "active", "ready", "speaking", "ready"]):
             with wave.open(str(Path(work) / f"{i}.wav")) as sound:
                 rate = sound.getframerate()
                 assert sound.getnchannels() == 1 and sound.getsampwidth() == 2
                 audio = sound.readframes(sound.getnframes()) + bytes(rate * 4)
-                decoder = Decoder(model, rate)
+                decoder = Decoder(model, rate, ["August", "Home"])
                 step = rate // 5
                 for start in range(0, len(audio), step):
                     result = decoder.feed(audio[start : start + step], mode)
@@ -57,6 +57,15 @@ def test():
         assert results[1] and "open" in results[1]
         assert results[2] and "calculator" in results[2]
         assert results[4] == "stop"
+        from vision.quick import plan
+
+        result = plan(
+            "auto",
+            results[5] or "",
+            selected="Default",
+            known={"Default": "Home", "Profile 3": "August"},
+        )
+        assert result and result.kind == "unread" and result.profile == "Profile 3", results[5]
 
 
 if __name__ == "__main__":

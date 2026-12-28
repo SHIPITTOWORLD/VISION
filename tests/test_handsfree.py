@@ -249,3 +249,19 @@ async def test_mic_stops_and_discards_pending_input(monkeypatch):
         voice.queue.submit.assert_not_called()
     finally:
         await voice.close()
+
+
+def test_mail_recognition_needs_corroboration_from_both_decoders():
+    from vision.listener import clarify_mail
+
+    expected = "read all my unread emails in august chrome"
+    heard = "read all my in red males in august grown"
+    assert clarify_mail(heard, "hey vision " + expected, ["home", "august"]) == expected
+    assert clarify_mail(heard, expected, ["home"]) == heard
+    for different in (
+        "read my email in stephen chrome",
+        "search for red meat in august",
+        "read only email previews in august chrome",
+    ):
+        assert clarify_mail(different, expected, ["august"]) == different
+    assert clarify_mail(None, expected, ["august"]) is None
