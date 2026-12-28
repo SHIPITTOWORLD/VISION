@@ -4,23 +4,39 @@
 
 # VISION
 
-**A computer assistant that can switch AI providers in the middle of a task.**
+**Start a task on your phone. Review the next click on your PC.**
 
-Ask VISION to find a release note, check a page every hour, or work in a window you choose. If Gemini reaches its rate limit halfway through, NVIDIA can pick up the next request. You keep the same task, its history, and the final say over every click.
+[**Download for Windows x64**](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.2.0/VISION-Setup-x64.exe) &nbsp; · &nbsp; [**Download for Android ARM64**](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.2.0/VISION-0.2.0-arm64.apk) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/SHIPITTOWORLD/VISION/releases/tag/v0.2.0)
 
-[Get started](#get-started) · [Choose providers](#choose-providers) · [See a handoff](#what-happens-at-a-rate-limit) · [Architecture](docs/architecture.md) · [Contribute](CONTRIBUTING.md)
+VISION is an open-source assistant for Windows, Android and isolated Linux desktops. Bring one API key to start. Add a backup and VISION can switch providers in the middle of a task. If Gemini hits a rate limit while reading a release page, NVIDIA can finish the search with the work so far.
+
+[Install](#get-started) · [Connect providers](#choose-providers) · [Pair a phone](docs/android.md) · [Set up a VM](docs/virtual-desktop.md) · [Contribute](CONTRIBUTING.md)
 
 ![VISION workspace with Ask, Browser, Windows, NOCA Lite and Watch modes](docs/assets/workspace.png)
 
 ## Get started
 
-With [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Git](https://git-scm.com/downloads) installed, launch directly from GitHub.
+### Windows
 
-```sh
-uvx --from git+https://github.com/SHIPITTOWORLD/VISION.git vision
-```
+1. Run [VISION-Setup-x64.exe](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.2.0/VISION-Setup-x64.exe). It installs for your Windows user, adds Start menu and desktop shortcuts, and opens the local workspace. Python is included. This release is unsigned on Windows, so SmartScreen may warn you. [Verify the SHA-256 checksum](docs/builds.md#verify-a-download) first.
+2. Paste one key. Add backups now or later under **API keys**. Mark any billed Gemini or NVIDIA account **Metered**. DeepSeek, Grok and OpenAI always require a paid request allowance.
+3. Select **Save providers**. Try **Ask** first. If you only connected metered providers, choose a request limit for this task.
+4. Try **Windows** with the target **Desktop** and ask “Open Calculator and enter 9 + 7.” Approve each action on the PC. Use one window title instead of Desktop to limit access.
 
-For a local checkout with locked dependencies, use these commands instead.
+Open the tray menu to return to the workspace or quit. Browser tasks can use Microsoft Edge. The core installer works independently of the optional NOCA, Ollama and phone connections.
+
+### Android
+
+Open the [signed APK](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.2.0/VISION-0.2.0-arm64.apk) on an ARM64 device with Android 7 or newer. Add a key under **AI and keys**. Try voice chat, teach a routine, or enable Accessibility for phone control with Pilot. Your phone can also send work to your PC over a private Tailscale connection. [Android setup and permissions →](docs/android.md)
+
+### Virtual desktop
+
+Choose **NOCA Lite → Set up VM** on Windows. The wizard uses Ubuntu on WSL2 to register a separate Ubuntu desktop and link a sandbox. Linux and macOS hosts can create a new Multipass VM. [Check prerequisites and connect a desktop →](docs/virtual-desktop.md)
+
+<details>
+<summary>Run the desktop console from source on Linux, macOS or Windows</summary>
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Git](https://git-scm.com/downloads), then run the following commands.
 
 ```sh
 git clone https://github.com/SHIPITTOWORLD/VISION.git
@@ -28,24 +44,18 @@ cd VISION
 uv run --locked --no-dev vision
 ```
 
-On Windows, you can also double-click **Start Vision.cmd** in the project folder. The first launch installs the Python dependencies and opens the console on your computer.
-
-1. Paste **one API key** into the setup window. Add any backups at the same time.
-2. Mark any billed Gemini or NVIDIA account **Metered**. VISION treats Grok and OpenAI as metered automatically.
-3. Select **Save providers**. Try **Ask** with a short prompt to check your first provider.
-
-For **Browser** and **Watch**, use a compatible Chromium browser or install the Playwright build from the repository directory.
+For Browser and Watch, install Chromium if your system has no supported browser.
 
 ```sh
 uv run --locked --no-dev playwright install chromium
 ```
 
-Try **Explore a page** to read a public site in a fresh browser. You can also dictate a task in browsers that support speech recognition.
+</details>
 
 <details>
 <summary>See the first-run window</summary>
 
-![One setup window for four API keys, a local model and system keychain storage](docs/assets/setup.png)
+![One setup window for six provider entries, a local model and system keychain storage](docs/assets/setup.png)
 
 </details>
 
@@ -59,15 +69,17 @@ VISION is free, open-source software. There is no VISION subscription. Each prov
 | [NVIDIA](https://build.nvidia.com/) | Choose a hosted model and get an API key. | Check your account's credits, limits and model terms. |
 | [Grok by xAI](https://console.x.ai/) | Create an API key in the console. | [API credits](https://docs.x.ai/docs/tutorial) are required for standard accounts. |
 | [OpenAI](https://platform.openai.com/api-keys) | Create a project key with API access. | API billing is separate from a ChatGPT subscription. |
+| [DeepSeek](https://platform.deepseek.com/api_keys) | Create a key and choose the model in provider settings. | Metered. The default model handles text and numbered controls. |
+| Custom API | Enter your HTTPS base URL, model ID and a dedicated key. | Requires OpenAI-compatible Chat Completions. Defaults to metered. |
 | [Ollama](https://ollama.com/) | Enter the name of an installed model under **Local fallback**. | Optional after setup. Inference uses your hardware. |
 
-Use the sliders beside a key to change the model ID. Choose an image-capable model for NOCA Lite. VISION checks credentials on first use. Signing in to Google alone cannot grant VISION an API key.
+On desktop, use the sliders beside a key to change the model ID. Choose an image-capable model for NOCA Lite. VISION checks credentials on first use. Signing in to Google alone cannot grant VISION an API key.
 
 ## What happens at a rate limit
 
 A provider switch retries the **model request**. VISION keeps a record of actions already taken and asks for a fresh decision after each one.
 
-1. VISION tries the configured unmetered accounts in order, Gemini then NVIDIA.
+1. Desktop tries unmetered accounts in setup order, including a custom endpoint if you marked it unmetered.
 2. A rate limit or temporary outage puts that provider on cooldown. VISION respects the provider's retry time and checks the next eligible account.
 3. An optional local Ollama model gets a turn before any metered account.
 4. A paid request requires a limit for that task. Failed attempts count toward the limit. Set spending limits with your provider as well.
@@ -85,21 +97,21 @@ A provider switch retries the **model request**. VISION keeps a record of action
 | --- | --- | --- |
 | Ask | “Turn these notes into a launch checklist.” | Your prompt |
 | Browser | “Find the installation instructions on this page.” | A disposable Chromium session on a public HTTPS site |
-| Windows | “Read the result in Calculator.” | One open window identified by title, using Windows UI Automation |
-| NOCA Lite | “Check which settings panel is open on the test machine.” | Screenshots and approved inputs on a [linked sandbox](docs/architecture.md#connect-a-noca-desktop) |
+| Windows | “Read the result in Calculator.” | Select one open window by title or use Desktop to switch windows and launch common apps |
+| NOCA Lite | “Check which settings panel is open on the test machine.” | Screenshots and approved inputs on a [linked sandbox](docs/virtual-desktop.md) |
 | Watch | “Check the downloads page hourly and flag a version change.” | Repeated page reads every 15 minutes, hour or day, with the latest report in task history |
 
-Keep the process running and the computer awake for queued work and watches. You can close the tab and reopen the private link printed in your terminal. Restarting VISION stops unfinished work for review. Each interactive task allows up to 12 actions. Each approval expires after five minutes.
+Keep the process running and the computer awake for queued work and watches. Reopen the workspace from the Windows tray or your terminal launch link. Restarting VISION stops unfinished work for review. Each interactive task allows up to 12 actions. Each approval expires after five minutes.
 
 ## Before you give it control
 
 - Start with a public page or a disposable desktop. Read the proposed action before you choose **Approve once**. A page can contain misleading instructions.
 - Keep passwords, payment information and other secrets out of tasks. Eligible models may receive prompts, page text, window text or remote screenshots during fallback.
-- Keys stay in memory by default. You can opt into the system keychain. Task history is stored locally in SQLite. See [privacy and security](SECURITY.md) for storage paths and cleanup.
+- Desktop keys stay in memory by default. You can opt into the system keychain. Task history is stored locally in SQLite. See [privacy and security](SECURITY.md) for storage paths and cleanup.
 
 ## Built together
 
-VISION brings [OpenUltron](https://github.com/SHIPITTOWORLD/OpenUltron)'s Pilot commands and Windows controls together with [NOCA](https://github.com/SHIPITTOWORLD/NOCA)'s action schemas and Lite desktop interface. The shared queue, provider routing, watches and approval console are developed here. [See which components are included](docs/architecture.md).
+VISION combines [OpenUltron](https://github.com/SHIPITTOWORLD/OpenUltron)'s Android app, Pilot commands and Windows controls with [NOCA](https://github.com/SHIPITTOWORLD/NOCA)'s VM setup, action schemas and Lite desktop interface. The shared queue, provider routing, watches and approval console are developed here. [Architecture](docs/architecture.md) · [Build and verify](docs/builds.md)
 
 The code is available under [Apache 2.0](LICENSE). See [NOTICE](NOTICE) for credits and upstream licenses.
 

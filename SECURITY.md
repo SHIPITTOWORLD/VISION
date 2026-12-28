@@ -26,3 +26,11 @@ The default database is `~/.vision/tasks.sqlite3`. Set `VISION_HOME` to choose a
 ## Reporting
 
 Use [private vulnerability reporting](https://github.com/SHIPITTOWORLD/VISION/security/advisories/new) if available, or contact the maintainer privately through the [project profile](https://github.com/SHIPITTOWORLD). Avoid posting sensitive reports, credentials, launch URLs or private desktop images in public issues.
+
+## Phone access and custom services
+
+Android stores new provider secrets using Android Keystore. If a write fails, the new value stays in memory. A previously saved value can still be present after restart. Uninstalling or clearing app storage does not revoke API keys. Android Pilot can inspect other apps through the Accessibility service and send observations to configured providers. Keep the screen in view and disable the service when finished.
+
+The optional pairing feature launches a separate loopback listener through private Tailscale Serve. It uses a random pairing key and accepts requests from the paired app. Anyone on your tailnet with the code can submit work using routes marked unmetered. No desktop credential export, desktop history read or approval endpoint is attached to that listener. Pairing can transfer queued phone chat. Disconnect to stop access. Stop pending jobs separately. Never use Funnel or expose the dashboard itself.
+
+A custom HTTPS endpoint can read the requests it receives, including screenshots when enabled by the task. Use a dedicated key, check the domain and omit credentials and query strings from the URL. A provider switch can disclose the same task to more than one service.
