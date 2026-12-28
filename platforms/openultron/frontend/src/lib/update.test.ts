@@ -22,7 +22,7 @@ it('compares versions as numbers', () => {
 });
 
 it('takes the newest Android version, whatever the order', () => {
-  const list = [release('v1.0.5-test', 'U-1.0.5-arm64.apk'), release('v9.0.0', 'U-9-arm64.apk'), release('v1.0.10', 'U-1.0.10-arm64.apk'), release('v1.0.3-test', 'U-arm64.apk')];
+  const list = [release('v1.0.5-test', 'U-1.0.5-arm64.apk'), release('desktop-v9.0.0', 'U-9-arm64.apk'), release('v1.0.10', 'U-1.0.10-arm64.apk'), release('v1.0.3-test', 'U-arm64.apk')];
   expect(pick(list, phone)).toMatchObject({ version: '1.0.10', mb: 38 });
 });
 

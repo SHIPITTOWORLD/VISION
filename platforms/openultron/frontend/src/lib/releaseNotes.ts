@@ -5,6 +5,10 @@
 export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
+  { version: "0.2.0", items: [
+    ["VISION for Android", "Run Pilot on your phone, teach it routines and keep your keys in the Android Keystore."],
+    ["More providers", "Use DeepSeek or Grok, or add an OpenAI-compatible service under AI and keys."]
+  ] },
   {
     version: '1.0.7',
     items: [
