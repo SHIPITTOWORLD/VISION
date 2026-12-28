@@ -48,7 +48,7 @@ async def exercise():
         worker = asyncio.create_task(service.serve(sockets=[sock]))
         try:
             async with asyncio.timeout(15):
-                while not service.started:
+                while not service.started:  # noqa: ASYNC110
                     await asyncio.sleep(0.1)
             async with async_playwright() as pw:
                 browser = await pw.chromium.launch(

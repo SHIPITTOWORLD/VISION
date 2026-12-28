@@ -53,7 +53,7 @@ jobs:
         with:
           msystem: UCRT64
           update: true
-          install: mingw-w64-ucrt-x86_64-qemu
+          install: mingw-w64-ucrt-x86_64-qemu mingw-w64-ucrt-x86_64-ncurses mingw-w64-ucrt-x86_64-binutils
       - name: Package QEMU
         shell: msys2 {0}
         run: bash installer/windows/package-qemu.sh

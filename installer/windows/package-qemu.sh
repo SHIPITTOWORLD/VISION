@@ -5,10 +5,24 @@ out="$PWD/payload/vm"
 mkdir -p "$out"/{share/qemu,licenses}
 exe="$(command -v qemu-system-x86_64.exe)"
 cp "$exe" "$out/"
-ldd "$exe" > "$out/runtime.txt"
-if grep -q 'not found' "$out/runtime.txt"; then cat "$out/runtime.txt"; exit 1; fi
-awk '{for(i=1;i<=NF;i++) if ($i ~ /^\/ucrt64\/bin\/.*\.[dD][lL][lL]$/) print $i}' "$out/runtime.txt" |
-  sort -u | while read -r dll; do cp "$dll" "$out/"; done
+# MSYS ldd reports Windows API-set forwarders as missing. Walk PE import
+# tables instead and only copy files owned by the UCRT64 installation.
+declare -A visited
+collect() {
+  local file="$1" dep
+  [[ -z "${visited[$file]+present}" ]] || return 0
+  visited[$file]=yes
+  objdump -p "$file" > "$out/imports.txt"
+  mapfile -t dependencies < <(awk '/DLL Name:/{print $3}' "$out/imports.txt" | tr -d '\r')
+  for dep in "${dependencies[@]}"; do
+    if [[ -f "/ucrt64/bin/$dep" ]]; then
+      cp -f "/ucrt64/bin/$dep" "$out/"
+      collect "/ucrt64/bin/$dep"
+    fi
+  done
+}
+collect "$exe"
+rm "$out/imports.txt"
 cp -r /ucrt64/share/qemu/. "$out/share/qemu/"
 cp -r /ucrt64/share/licenses/. "$out/licenses/"
 pacman -Q | grep '^mingw-w64-ucrt-x86_64-' > "$out/msys2-packages.txt"

@@ -3,6 +3,7 @@ set -eu
 mkdir /out
 cp /boot/vmlinuz-*-cloud-amd64 /out/kernel
 cd /rootfs
+chmod -R a+rX opt/vision
 chmod 755 init opt/vision/desktop opt/vision/panel
 echo 'vision:x:1000:1000:VISION:/home/vision:/bin/sh' >> etc/passwd
 echo 'vision:x:1000:' >> etc/group
