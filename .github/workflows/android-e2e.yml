@@ -1,0 +1,40 @@
+name: Android release test
+on:
+  push:
+    branches: ['release-staging/v0.3.0']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Prepare signed packages
+        run: |
+          curl -fLsS --retry 3 https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.2.0/VISION-0.2.0-arm64.apk -o previous.apk
+          echo "565045bf73b74f682cdc24ad433409b5a37e55147f5a2cb9a222d129c94843dd  previous.apk" | sha256sum -c
+          if [ ! -f VISION-0.3.0-universal.apk ]; then
+            curl -fLsS https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.3.0/VISION-0.3.0-universal.apk -o VISION-0.3.0-universal.apk
+          fi
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test signed APK and upgrade on Android 15
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: python3 installer/android/e2e.py VISION-0.3.0-universal.apk
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-evidence
+          path: android-evidence/
