@@ -24,6 +24,7 @@ const paths = {
   globe: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3q-8 9 0 18 8-9 0-18",
   clock: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l4 2",
   mic: "M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v4",
+  phone: "M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2M11 18h2",
   windows: "M3 4h18v13H3zM12 17v4m-5 0h10",
   remote: "m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10",
   check: "m4 12 5 5L20 6",
@@ -331,7 +332,7 @@ function openSettings() {
     const controls = el("div", "flex");
     controls.append(input);
     const advanced = el("div", "advanced");
-    advanced.hidden = id !== "custom";
+    advanced.hidden = id !== "custom" || !current;
     if (id === "custom") {
       const url = el("input");
       url.type = "url";
@@ -366,8 +367,13 @@ function openSettings() {
       advanced.hidden = !advanced.hidden;
       toggle.setAttribute("aria-expanded", !advanced.hidden);
     });
-    if (id !== "custom") controls.append(toggle);
-    else
+    controls.append(toggle);
+    if (id === "custom") {
+      input.onfocus = () => {
+        advanced.hidden = false;
+        toggle.setAttribute("aria-expanded", "true");
+      };
+      input.oninput = input.onfocus;
       advanced.append(
         el(
           "small",
@@ -375,6 +381,7 @@ function openSettings() {
           "Use a dedicated key. This endpoint can receive task text and screenshots.",
         ),
       );
+    }
     if (current)
       controls.append(
         tool("close", "Remove " + s.title, () => {
@@ -491,7 +498,10 @@ function renderDetail(job) {
     label = el(
       "div",
       "eyebrow",
-      modes[job.mode][0] + " / " + statuses[job.state],
+      (job.source === "Android" ? "Android / " : "") +
+        modes[job.mode][0] +
+        " / " +
+        statuses[job.state],
     );
   label.prepend(el("i", job.state));
   top.append(label);
@@ -586,6 +596,60 @@ function renderDetail(job) {
   trace.append(ul);
   detail.append(trace);
 }
+$("pair").onclick = () => {
+  $("enablePair").hidden = false;
+  $("pairDetails").hidden = true;
+  $("unpair").hidden = !state?.phone;
+  $("enablePair").textContent = state?.phone
+    ? "Show private code"
+    : "Start pairing";
+  $("pairError").textContent = "";
+  $("phone").showModal();
+};
+$("phoneClose").onclick = () => $("phone").close();
+$("phone").onclose = () => {
+  $("address").textContent = $("pairKey").textContent = "";
+  $("pairCode").width = 0;
+};
+$("enablePair").onclick = async () => {
+  $("enablePair").disabled = true;
+  $("pairError").textContent = "Checking Tailscale…";
+  try {
+    const { qr, address, key } = await api("phone", "POST");
+    if (!$("phone").open) return;
+    const canvas = $("pairCode");
+    canvas.width = canvas.height = qr.length * 6;
+    const ctx = canvas.getContext("2d");
+    qr.forEach((row, y) =>
+      row.forEach((black, x) => {
+        ctx.fillStyle = black ? "#000" : "#fff";
+        ctx.fillRect(6 * x, 6 * y, 6, 6);
+      }),
+    );
+    $("pairDetails").hidden = $("unpair").hidden = false;
+    $("pairError").textContent =
+      "This code expires when you disconnect or quit VISION.";
+    $("enablePair").textContent = "Done";
+    $("enablePair").hidden = true;
+    $("address").textContent = address;
+    $("pairKey").textContent = key;
+  } catch (e) {
+    $("pairError").textContent = e.message;
+  } finally {
+    $("enablePair").disabled = false;
+    await refresh();
+  }
+};
+$("unpair").onclick = async () => {
+  try {
+    await api("phone", "DELETE");
+    $("phone").close();
+    await refresh();
+    notice("Phone disconnected. Existing tasks remain in your queue.");
+  } catch (e) {
+    $("pairError").textContent = e.message;
+  }
+};
 function render() {
   if (!state) return;
   const job = state.tasks.find((t) => t.id === selected);
@@ -597,6 +661,8 @@ function render() {
   ]);
   if (sig === snapshot) return;
   snapshot = sig;
+  $("pairLabel").textContent = state.phone ? "Pairing active" : "Android";
+  $("pair").classList.toggle("connected", state.phone);
   $("history").replaceChildren();
   if (!state.tasks.length)
     $("history").append(el("div", "empty", "Your tasks will appear here."));
@@ -607,7 +673,7 @@ function render() {
     b.title = statuses[task.state] + " · " + task.prompt;
     b.setAttribute("aria-label", b.title);
     b.append(
-      icon(modes[task.mode][1]),
+      icon(task.source === "Android" ? "phone" : modes[task.mode][1]),
       el("span", "truncate", task.prompt),
       el("i", task.state),
     );
@@ -675,7 +741,8 @@ setInterval(() => {
   if (
     state &&
     !$("setup").open &&
-    (state.tasks.some((t) => !finished(t)) ||
+    (state.phone ||
+      state.tasks.some((t) => !finished(t)) ||
       state.providers.some((p) => p.until > Date.now() / 1000))
   )
     refresh();

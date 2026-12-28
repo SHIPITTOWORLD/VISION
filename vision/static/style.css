@@ -806,3 +806,66 @@ h2 {
     font-size: 12px;
   }
 }
+#phone {
+  padding: 26px 30px;
+  max-width: 490px;
+}
+#phone .wordmark img {
+  width: 30px;
+}
+#phone p,
+#phone details {
+  font-size: 14px;
+  line-height: 1.55;
+}
+#phone details code {
+  display: block;
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+#pairCode {
+  max-width: 100%;
+  display: block;
+  margin: 16px auto;
+  border-radius: 10px;
+}
+#pairError,
+#pair.connected {
+  color: var(--mint);
+}
+@media (max-width: 790px) {
+  #pairLabel {
+    display: none;
+  }
+}
+@media (max-width: 380px) {
+  #location {
+    display: none;
+  }
+}
+#savebar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  border-top: 1px solid var(--line);
+  background: #101f2b;
+  margin: 0 -2px -16px;
+  padding: 0 2px 12px;
+}
+#savebar .footer {
+  margin-top: 12px;
+}
+#keys {
+  padding-bottom: 16px;
+}
+#setup {
+  scroll-padding-bottom: 90px;
+}
+.advanced small {
+  display: block;
+  color: var(--muted);
+  line-height: 1.5;
+  font-size: 12px;
+  margin: 7px 0 1px;
+}

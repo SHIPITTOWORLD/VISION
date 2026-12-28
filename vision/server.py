@@ -12,6 +12,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from .phone import Pairing
 from .providers import SERVICES, Problem, Router, Setup, Vault, build_routes
 from .tasks import Queue
 from .tasks import Request as Task
@@ -22,6 +23,7 @@ def create_app(token, home: Path, port, transport=None, vault=None):
     router = Router(httpx.AsyncClient(transport=transport, timeout=90))
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
     queue = Queue(router, home / "tasks.sqlite3")
+    phone = Pairing(queue)
     initial = vault.load()
     if initial:
         router.routes = build_routes(initial, {})
@@ -29,6 +31,7 @@ def create_app(token, home: Path, port, transport=None, vault=None):
     @asynccontextmanager
     async def lifespan(_):
         yield
+        await phone.stop()
         await queue.shutdown()
         await router.client.aclose()
 
@@ -70,6 +73,15 @@ def create_app(token, home: Path, port, transport=None, vault=None):
     async def problem(_, exc):
         return JSONResponse({"error": str(exc)}, 400)
 
+    @app.post("/api/phone")
+    async def pair():
+        return await phone.start()
+
+    @app.delete("/api/phone")
+    async def unpair():
+        await phone.stop()
+        return {"ok": True}
+
     @app.post("/api/noca/setup")
     def setup_noca():
         from .noca_setup import launch_setup
@@ -85,6 +97,7 @@ def create_app(token, home: Path, port, transport=None, vault=None):
             "can_save": bool(vault.backend),
             "saved": vault.saved,
             "windows": sys.platform == "win32",
+            "phone": phone.enabled,
             "tasks": queue.history(),
         }
 

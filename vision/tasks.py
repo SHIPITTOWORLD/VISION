@@ -77,7 +77,7 @@ class Queue:
         )
         self.db.commit()
 
-    def submit(self, req):
+    def submit(self, req, *, source="Desktop"):
         if len(self.active) >= 12:
             raise Problem("The queue is full. Stop a task or wait for one to finish.")
         if req.mode != "ask" and not req.target:
@@ -93,6 +93,7 @@ class Queue:
             id=uid,
             created=time.time(),
             mode=req.mode,
+            source=source,
             prompt=req.prompt,
             target=redact(req.target),
             result="",

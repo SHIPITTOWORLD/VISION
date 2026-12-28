@@ -63,6 +63,14 @@
         </div>
         <div class="flex">
           <span class="pill" id="connection"><i></i>Local session</span>
+          <button
+            id="pair"
+            class="outline"
+            aria-label="Pair Android phone"
+            title="Pair Android phone"
+          >
+            <span data-icon="phone"></span><span id="pairLabel">Android</span>
+          </button>
           <button id="manage" class="outline">
             <span data-icon="key"></span> API keys
           </button>
@@ -142,6 +150,45 @@
       </section>
       <section id="detail" hidden></section>
     </main>
+    <dialog id="phone" aria-labelledby="phoneTitle">
+      <div class="row">
+        <div class="wordmark"><img src="/mark.svg" alt="" />VISION</div>
+        <button
+          type="button"
+          class="icon"
+          id="phoneClose"
+          aria-label="Close pairing"
+          data-icon="close"
+        ></button>
+      </div>
+      <h2 id="phoneTitle">Pair an Android phone</h2>
+      <p>
+        Connect both devices to the same private Tailscale network. Enable HTTPS
+        and Serve for this PC.
+      </p>
+      <p>
+        Anyone with this code on your network can use unmetered routes and
+        submit tasks. Inputs still require approval on this computer. Your API
+        keys stay here.
+      </p>
+      <section id="pairDetails" hidden>
+        <canvas id="pairCode" aria-label="Private phone pairing code"></canvas>
+        <p>
+          Open <strong>Settings → Your PC</strong> on Android and scan this
+          code. Type <code>/windows</code> followed by a task to send it to this
+          PC.
+        </p>
+        <details>
+          <summary>Enter the connection manually</summary>
+          <code id="address"></code><code id="pairKey"></code>
+        </details>
+      </section>
+      <p id="pairError" role="status"></p>
+      <div class="flex footer">
+        <button id="unpair" class="plain" hidden>Disconnect</button>
+        <button id="enablePair" class="primary">Start pairing</button>
+      </div>
+    </dialog>
     <dialog id="setup" aria-labelledby="setupTitle">
       <form id="keys" autocomplete="off">
         <div class="row">
@@ -187,14 +234,16 @@
           your free quota with each provider. Eligible providers receive your
           task and any page or screen context.
         </p>
-        <div id="formError" role="alert"></div>
-        <div class="row footer">
-          <button type="button" id="forget" class="plain">
-            Forget all keys
-          </button>
-          <button type="submit" class="primary" id="save">
-            Save providers <span data-icon="arrow"></span>
-          </button>
+        <div id="savebar">
+          <div id="formError" role="alert"></div>
+          <div class="row footer">
+            <button type="button" id="forget" class="plain">
+              Forget all keys
+            </button>
+            <button type="submit" class="primary" id="save">
+              Save providers <span data-icon="arrow"></span>
+            </button>
+          </div>
         </div>
       </form>
     </dialog>
