@@ -207,3 +207,62 @@ async def test_local_fallback_has_no_authorization_header(monkeypatch):
         assert budget.paid_calls == 0 and router.routes["xai"].calls == 0
         assert str(local_requests[0].url) == "http://127.0.0.1:11434/api/chat"
         assert "authorization" not in local_requests[0].headers
+
+
+def manual(base="https://example.org/api/v1/", key="example-custom-key"):
+    return Setup(
+        providers={"custom": {"model": "model:v2", "endpoint": base, "key": key, "metered": True}}
+    )
+
+
+async def test_manual_route_and_deepseek_limit():
+    endpoints = []
+
+    def handler(request):
+        endpoints.append(str(request.url))
+        if "deepseek" in request.url.host:
+            assert json.loads(request.content)["thinking"]["type"] == "disabled"
+            return httpx.Response(429)
+        assert request.headers["authorization"] == "Bearer example-custom-key"
+        return success("done")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        router = Router(client, routes("deepseek") | build_routes(manual(), {}))
+        with pytest.raises(Problem):
+            await router.complete("test", "test", Budget(), lambda *_: None)
+        assert await router.complete("test", "test", Budget(2), lambda *_: None) == "done"
+        assert endpoints == [
+            "https://api.deepseek.com/v1/chat/completions",
+            "https://example.org/api/v1/chat/completions",
+        ]
+        with pytest.raises(Problem):
+            await Router(client, routes("deepseek")).complete(
+                "test", "test", Budget(1), lambda *_: None, "image"
+            )
+        assert len(endpoints) == 2
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://insecure",
+        "https://user@wrong.example",
+        "https://api.example/?key=bad",
+        "https://host:99999",
+        "https://host/api/chat/completions",
+        "https://a/b/../api",
+    ],
+)
+def test_invalid_manual_destination(url):
+    with pytest.raises(Problem):
+        build_routes(manual(url), {})
+
+
+def test_saved_key_is_bound_to_base_url():
+    old = build_routes(manual(), {})
+    assert build_routes(manual(key=None), old)["custom"].key == old["custom"].key
+    for key in (None, old["custom"].key):
+        with pytest.raises(Problem):
+            build_routes(manual("https://different.example", key), old)
+    with pytest.raises(Problem):
+        build_routes(manual(key="test-credential-gemini"), routes("gemini"))

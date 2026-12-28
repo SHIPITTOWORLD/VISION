@@ -49,6 +49,22 @@ jobs:
             $data = Invoke-RestMethod -Uri 'http://127.0.0.1:17864/api/state' -Headers @{Authorization="Bearer $key"}
             if (!$data.windows -or !$data.services.gemini) { throw 'Console check failed' }
           } finally { if (!$service.HasExited) { Stop-Process -Id $service.Id } }
+          # Run the actual GUI launcher, find its ephemeral loopback listener, and
+          # verify a second launch signals the first instance and exits.
+          $launcher = Start-Process "$app\VISION.exe" -PassThru
+          try {
+            Start-Sleep 8
+            $child = Get-CimInstance Win32_Process -Filter "ParentProcessId = $($launcher.Id) AND Name = 'pythonw.exe'"
+            if (!$child) { throw 'Tray runtime did not start' }
+            $port = (Get-NetTCPConnection -State Listen -OwningProcess $child.ProcessId -LocalAddress 127.0.0.1).LocalPort
+            $homePage = Invoke-WebRequest "http://127.0.0.1:$port/"
+            if ($homePage.Content -notmatch 'VISION') { throw 'No console' }
+            $second = Start-Process "$app\VISION.exe" -PassThru
+            if (!$second.WaitForExit(8000) -or $second.ExitCode) { throw 'Second instance did not signal tray' }
+          } finally {
+            if ($child) { Stop-Process -Id $child.ProcessId -Force }
+            if (!$launcher.HasExited) { Stop-Process -Id $launcher.Id -Force }
+          }
           $remove = Start-Process "$app\unins000.exe" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -PassThru -Wait
           if ($remove.ExitCode) { throw 'Uninstall failed' }
       - uses: actions/upload-artifact@v4

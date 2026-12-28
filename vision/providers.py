@@ -1,8 +1,9 @@
-"""Fixed destinations, write-only credentials and quota-aware model routing."""
+"""Key-bound destinations, write-only credentials and quota-aware model routing."""
 
 import asyncio
 import json
 import math
+import re
 import sys
 import time
 from dataclasses import dataclass, field
@@ -56,15 +57,24 @@ SERVICES = {
         "https://platform.openai.com/api-keys",
         True,
     ),
+    "deepseek": Service(
+        "DeepSeek",
+        "https://api.deepseek.com/v1",
+        "deepseek-flash",
+        "https://platform.deepseek.com/api_keys",
+        True,
+    ),
+    "custom": Service("Custom API", "", "", ""),
 }
 LOCAL = Service("Ollama", "http://127.0.0.1:11434", "", "https://ollama.com")
-Provider = Literal["gemini", "nvidia", "xai", "openai"]
+Provider = Literal["gemini", "nvidia", "xai", "openai", "deepseek", "custom"]
 
 
 class Entry(BaseModel):
     model_config = ConfigDict(extra="forbid")
     key: SecretStr | None = None
     model: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,158}$")
+    endpoint: str = Field(default="", max_length=500)
     metered: bool = False
 
 
@@ -132,6 +142,7 @@ class Route:
     failures: int = 0
     blocked: bool = False
     calls: int = 0
+    endpoint: str = ""
 
     @property
     def service(self):
@@ -143,6 +154,7 @@ class Route:
             "title": self.service.title,
             "model": self.model,
             "metered": self.metered,
+            "endpoint": self.endpoint,
             "calls": self.calls,
             "blocked": self.blocked,
             "issue": self.issue if self.blocked or self.until > time.time() else "",
@@ -150,19 +162,48 @@ class Route:
         }
 
 
+def custom_url(value):
+    value = value.strip().rstrip("/")
+    if re.fullmatch(r"https://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?(?:/[a-zA-Z0-9_.~-]+)*", value):
+        try:
+            url = httpx.URL(value)
+            if (
+                url.host
+                and (url.port is None or 1 <= url.port <= 65535)
+                and not url.path.endswith("/chat/completions")
+                and "." not in value.split("/")
+                and ".." not in value.split("/")
+            ):
+                return str(url).rstrip("/")
+        except httpx.InvalidURL:
+            pass
+    raise Problem("Use an HTTPS API base URL without credentials, query or /chat/completions.")
+
+
 def build_routes(setup, existing):
     routes = {}
     for name, entry in setup.providers.items():
         previous = existing.get(name)
         key = entry.key.get_secret_value().strip() if entry.key else ""
+        if name == "custom":
+            entry.endpoint = custom_url(entry.endpoint)
+            if previous and previous.endpoint != entry.endpoint and not key:
+                raise Problem("Enter a new key when changing the custom API URL.")
+        elif entry.endpoint:
+            raise Problem("Only Custom API accepts a base URL.")
         if not key and previous:
             key = previous.key
         if not 8 <= len(key) <= 1024 or not key.isascii() or not key.isprintable() or " " in key:
             raise Problem(f"Enter a complete {SERVICES[name].title} key.")
-        if any(other.key == key for other in routes.values()):
+        if any(
+            other.key == key and (other.name != name or other.endpoint != entry.endpoint)
+            for other in [*existing.values(), *routes.values()]
+        ):
             raise Problem("Each provider needs its own key.")
         entry.key = SecretStr(key)
-        route = Route(name, entry.model, key, SERVICES[name].paid or entry.metered)
+        route = Route(
+            name, entry.model, key, SERVICES[name].paid or entry.metered, endpoint=entry.endpoint
+        )
         if previous and previous.key == key:
             route.calls = previous.calls
             # Saving a preference must not defeat a quota cooldown.
@@ -177,8 +218,10 @@ def build_routes(setup, existing):
             raise Problem("Choose an installed local Ollama model.")
         routes["ollama"] = Route("ollama", setup.ollama, "", False)
     values = [r.key for r in routes.values() if r.key]
-    if any(k in r.model for r in routes.values() for k in values):
-        raise Problem("Keep keys out of model names.")
+    if any(
+        k in r.model or k.lower() in r.endpoint.lower() for r in routes.values() for k in values
+    ):
+        raise Problem("Keep keys out of model names and URLs.")
     return routes
 
 
@@ -226,6 +269,7 @@ def payload(route, instructions, prompt, screenshot):
     return "/chat/completions", {
         "model": route.model,
         limit: 4096,
+        **({"thinking": {"type": "disabled"}} if route.name == "deepseek" else {}),
         "messages": [
             {"role": "system", "content": instructions},
             {"role": "user", "content": content},
@@ -264,7 +308,8 @@ class Router:
                 eligible = [
                     r
                     for r in choices
-                    if not r.blocked
+                    if not (screenshot and r.name == "deepseek")
+                    and not r.blocked
                     and r.name not in rejected
                     and (not r.metered or budget.paid_calls < budget.paid_limit)
                 ]
@@ -301,7 +346,7 @@ class Router:
                         response = await local.post(route.service.api + path, json=data)
                 else:
                     response = await self.client.post(
-                        route.service.api + path,
+                        (route.endpoint or route.service.api) + path,
                         headers={"Authorization": "Bearer " + route.key},
                         json=data,
                         follow_redirects=False,

@@ -82,10 +82,12 @@ async def test_console(tmp_path, monkeypatch):
                         )
 
                 await capture("setup")
-                for name in ["gemini", "nvidia", "openai", "xai"]:
+                for name in ["gemini", "nvidia", "openai", "xai", "deepseek", "custom"]:
                     await page.locator("#key-" + name).fill("dummy-test-" + name)
+                await page.locator("#custom-url").fill("https://api.example.org/v1")
+                await page.locator("#model-custom").fill("my-model")
                 await page.locator("#save").click()
-                await expect(page.locator("#routes button")).to_have_count(4)
+                await expect(page.locator("#routes button")).to_have_count(6)
                 await expect(page.locator("#toast")).to_be_hidden(timeout=8500)
                 await capture("workspace")
                 await page.locator("[data-mode=browser]").click()

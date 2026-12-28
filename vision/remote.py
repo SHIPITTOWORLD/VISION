@@ -3,9 +3,10 @@
 import asyncio
 import json
 import re
-import shutil
+import subprocess
 
 from .actions import Observation
+from .noca_setup import cli, environment
 from .providers import Problem
 
 
@@ -17,13 +18,14 @@ class Remote:
         self.started = False
 
     async def call(self, *args):
-        binary = shutil.which("noca")
-        if not binary:
-            raise Problem("Install the NOCA CLI and link a Lite sandbox first.")
         proc = await asyncio.create_subprocess_exec(
-            binary,
+            *cli(),
+            "--output",
+            "json",
             "task",
             *args,
+            env=environment(),
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
             stdin=asyncio.subprocess.DEVNULL,

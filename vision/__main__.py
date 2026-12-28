@@ -20,7 +20,19 @@ def main():
     )
     parser.add_argument("--desktop", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--check", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument(
+        "--setup-noca", action="store_true", help="Set up a NOCA Lite virtual desktop"
+    )
     args = parser.parse_args()
+    if args.setup_noca:
+        from .noca_setup import launch_setup
+        from .providers import Problem
+
+        try:
+            launch_setup()
+        except Problem as exc:
+            parser.error(str(exc))
+        return
     if args.check:
         from .tray import check
 

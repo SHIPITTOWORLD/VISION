@@ -3,10 +3,11 @@
 import re
 from dataclasses import dataclass
 
-from .engines.noca.interaction_models import Click, KeyPress, TypeText
+from .engines.noca.interaction_models import Click, Hotkey, KeyPress, TypeText
 from .engines.openultron.pilot import parse
 from .providers import Problem
 
+SHORTCUTS = ("ctrl+a", "ctrl+s", "ctrl+f", "ctrl+z", "ctrl+y", "ctrl+home", "ctrl+end", "shift+tab")
 KEYS = {
     "enter": "Enter",
     "tab": "Tab",
@@ -40,6 +41,7 @@ class Observation:
     image: str | None = None
     width: int = 0
     height: int = 0
+    windows: bool = False
 
     def instructions(self):
         click = (
@@ -47,7 +49,9 @@ class Observation:
             if self.image
             else ("click #N (use the exact numbered control from this observation)")
         )
-        return INSTRUCTIONS.format(click=click, keys=", ".join(KEYS))
+        return INSTRUCTIONS.format(
+            click=click, keys=", ".join([*KEYS, *(SHORTCUTS if self.windows else ())])
+        )
 
 
 def command(raw, observation):
@@ -76,6 +80,13 @@ def command(raw, observation):
         if verb == "type" and re.fullmatch(r'type "(?:[^"\\]|\\")*"', line, re.I):
             if args["text"].isprintable() and len(args["text"]) <= 500:
                 return TypeText(action="type_text", target={"focused": True}, text=args["text"])
+        if (
+            observation.windows
+            and verb == "press"
+            and args["keys"] in SHORTCUTS
+            and "\n" not in line
+        ):
+            return Hotkey(action="hotkey", target={"focused": True}, keys=args["keys"].split("+"))
         if verb in ("press", "scroll") and args["keys"] in KEYS and "\n" not in line:
             return KeyPress(action="key_press", target={"focused": True}, key=args["keys"])
     raise Problem("The model proposed an invalid or unsupported action. Nothing was executed.")
@@ -88,6 +99,8 @@ def describe(action, observation):
             return f"Click at ({int(point.x)}, {int(point.y)})"
         n = int(action.target.ref[2:])
         return f"Click #{n} · {observation.labels[n - 1]}"
+    if isinstance(action, Hotkey):
+        return "Press " + "+".join(action.keys)
     if isinstance(action, KeyPress):
         return f"Press {KEYS[action.key]}"
     return f"Type “{action.text}” into the focused field"

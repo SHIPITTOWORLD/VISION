@@ -108,8 +108,8 @@ const modes = {
   windows: [
     "Windows",
     "windows",
-    "Unique open window title · Calculator",
-    "Windows only. Visible controls and text go to providers. Each input needs your approval.",
+    "Desktop or one window title · Calculator",
+    "Desktop shares window titles and selected app text. Enter one window title to restrict access. Approve each input.",
   ],
   noca: [
     "NOCA Lite",
@@ -165,7 +165,8 @@ function setMode(next) {
   $("targetRow").hidden = mode === "ask";
   $("target").required = mode !== "ask";
   $("target").placeholder = modes[mode][2];
-  $("target").value = "";
+  $("target").value = mode === "windows" ? "Desktop" : "";
+  $("setupVM").hidden = mode !== "noca";
   $("frequency").hidden = mode !== "watch";
   $("hint").textContent = modes[mode][3];
   $("paid").value = "0";
@@ -173,6 +174,22 @@ function setMode(next) {
     mode === "watch" || !state?.providers.some((p) => p.metered);
   $("run").disabled = mode === "windows" && state && !state.windows;
 }
+$("setupVM").onclick = async () => {
+  if (!state.windows)
+    return notice("Run vision --setup-noca in a terminal on the desktop host.");
+  if (
+    !confirm(
+      "Open the NOCA setup wizard in Ubuntu on WSL2? It will ask before installing tools or linking a desktop.",
+    )
+  )
+    return;
+  try {
+    await api("noca/setup", "POST");
+    notice("Complete setup in Ubuntu, then enter your Lite sandbox name here.");
+  } catch (e) {
+    notice(e.message);
+  }
+};
 for (const [id, [label, symbol]] of Object.entries(modes)) {
   const b = button("", label, () => setMode(id));
   b.prepend(icon(symbol));
@@ -298,6 +315,7 @@ function openSettings() {
     label.htmlFor = "key-" + id;
     label.append(el("span", "badge", s.paid ? "Metered" : "Check free tier"));
     const a = el("a", "", id === "gemini" ? "Google AI Studio ↗" : "Get key ↗");
+    a.hidden = !s.console;
     a.href = s.console;
     a.target = "_blank";
     a.rel = "noopener noreferrer";
@@ -313,9 +331,20 @@ function openSettings() {
     const controls = el("div", "flex");
     controls.append(input);
     const advanced = el("div", "advanced");
-    advanced.hidden = true;
+    advanced.hidden = id !== "custom";
+    if (id === "custom") {
+      const url = el("input");
+      url.type = "url";
+      url.placeholder = "https://api.example.com/v1";
+      url.id = "custom-url";
+      url.value = current?.endpoint || "";
+      const title = el("label", "", "Base URL");
+      title.htmlFor = url.id;
+      advanced.append(title, url);
+    }
     const model = el("input");
     model.type = "text";
+    if (id === "custom") model.placeholder = "OpenAI-compatible model ID";
     model.value = current?.model || s.model;
     model.id = "model-" + id;
     model.setAttribute("aria-label", s.title + " model ID");
@@ -324,7 +353,7 @@ function openSettings() {
     advanced.append(modelLabel, model);
     const meter = el("input");
     meter.type = "checkbox";
-    meter.checked = s.paid || !!current?.metered;
+    meter.checked = s.paid || (current?.metered ?? id === "custom");
     meter.disabled = s.paid;
     meter.id = "paid-" + id;
     const meterLabel = el("label", "billing", "Metered");
@@ -337,7 +366,15 @@ function openSettings() {
       advanced.hidden = !advanced.hidden;
       toggle.setAttribute("aria-expanded", !advanced.hidden);
     });
-    controls.append(toggle);
+    if (id !== "custom") controls.append(toggle);
+    else
+      advanced.append(
+        el(
+          "small",
+          "",
+          "Use a dedicated key. This endpoint can receive task text and screenshots.",
+        ),
+      );
     if (current)
       controls.append(
         tool("close", "Remove " + s.title, () => {
@@ -368,6 +405,7 @@ $("keys").onsubmit = async (e) => {
     if (key || state.providers.some((p) => p.id === id))
       providers[id] = {
         key: key || null,
+        endpoint: id === "custom" ? $("custom-url").value.trim() : "",
         model: $("model-" + id).value.trim(),
         metered: $("paid-" + id)?.checked ?? true,
       };

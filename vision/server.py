@@ -70,6 +70,13 @@ def create_app(token, home: Path, port, transport=None, vault=None):
     async def problem(_, exc):
         return JSONResponse({"error": str(exc)}, 400)
 
+    @app.post("/api/noca/setup")
+    def setup_noca():
+        from .noca_setup import launch_setup
+
+        launch_setup(new_window=True)
+        return {"ok": True}
+
     @app.get("/api/state")
     async def state():
         return {

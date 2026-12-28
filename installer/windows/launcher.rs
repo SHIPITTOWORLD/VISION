@@ -27,7 +27,8 @@ fn run() -> io::Result<()> {
         unsafe {
             let event = CreateEventW(ptr::null(), 0, 0, wide(r"Local\VisionConsoleShow").as_ptr());
             if event == 0 { return Err(io::Error::last_os_error()); }
-            let mutex = CreateMutexW(ptr::null(), 0, wide(r"Local\VisionConsoleRunning").as_ptr());
+            let name = wide(r"Local\VisionConsoleRunning");
+            let mutex = CreateMutexW(ptr::null(), 0, name.as_ptr());
             if mutex == 0 { return Err(io::Error::last_os_error()); }
             if GetLastError() == 183 {
                 SetEvent(event);
