@@ -65,7 +65,7 @@ export function PhoneLinkSettings(p: {
       if (!result.ok) throw new Error();
       const reply = await result.json();
       if (reply.queued) setGoal('');
-      setStatus(reply.queued ? 'Queued. Review proposed inputs on your PC.' : 'Check for an unmetered image provider and VISION 0.3 or newer on the PC.');
+      setStatus(reply.queued ? 'Queued. In VISION 0.4 on your PC, choose Approve task to run the remaining VM steps.' : 'Check for an unmetered image provider and VISION 0.3 or newer on the PC.');
     } catch {
       setStatus('No confirmation. Check the PC queue before sending again.');
     } finally { setBusy(false); }
@@ -95,16 +95,22 @@ export function PhoneLinkSettings(p: {
         <>
           <p className="jv-hint" role="status">
             {p.linked
-              ? `Linked to ${link.address.replace('https://', '')}. Ask your PC or start a task with /windows. Review inputs on the PC.`
+              ? `Linked to ${link.address.replace('https://', '')}. Ask your PC or start a task with /windows. Approve the task on the PC.`
               : paired
                 ? 'Your PC isn’t answering, so VISION runs on this phone until it does.'
                 : 'On your PC, open VISION → Android → Start pairing, then scan the code.'}
           </p>
           {p.linked && <section aria-label="Virtual desktop">
             <label>Virtual desktop
-              <input value={goal} placeholder="What should the VM do?" maxLength={2000} onChange={e => setGoal(e.target.value)} />
+              <input value={goal} placeholder="What should the VM do?" maxLength={2000} enterKeyHint="send" onChange={e => setGoal(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && !e.repeat && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    void sendVm();
+                  }
+                }} />
             </label>
-            <p className="jv-hint">Starts a fresh offline desktop on your PC. The PC shares screenshots with its unmetered model providers. Review inputs on the PC.</p>
+            <p className="jv-hint">Starts a fresh offline desktop on your PC. The PC shares screenshots with its unmetered model providers. Approve the task on the PC.</p>
             <button className="jv-reset jv-go" disabled={busy || !goal.trim()} onClick={sendVm}>Send to virtual desktop</button>
             {status && <p className="jv-hint" role="status">{status}</p>}
           </section>}

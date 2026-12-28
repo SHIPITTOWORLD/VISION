@@ -5,6 +5,10 @@
 export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
+  { version: '0.4.0', items: [
+    ['Fewer interruptions', 'With VISION 0.4 on the PC, approve a virtual desktop task once to let it run through the remaining steps. Stop it from the Windows tray.'],
+    ['Paired commands', 'In Settings → Your PC, enter a virtual desktop task and press Enter to send it.']
+  ] },
   { version: '0.3.0', items: [
     ['Virtual desktop', 'Send a task to the disposable NOCA desktop on your paired computer. Choose Settings → Your PC → Virtual desktop.'],
     ['Device support', 'This release runs on ARM64 and x86-64 devices.']
