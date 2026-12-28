@@ -103,7 +103,7 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
     fun cloud(invoke: Invoke) {
         val args = invoke.parseArgs(CloudArgs::class.java)
         val uri = Uri.parse(args.url)
-        if (uri.scheme != "https" || uri.authority !in CLOUDS || uri.path?.endsWith("/chat/completions") != true)
+        if (uri.scheme != "https" || (uri.authority !in CLOUDS && !CustomApi.accepts(args.url, args.key)) || uri.path?.endsWith("/chat/completions") != true)
             return invoke.reject("Not an AI service VISION knows")
         work.execute {
             var c: HttpURLConnection? = null
@@ -394,7 +394,9 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
                         val ct = Base64.decode(ctB64, Base64.NO_WRAP)
                         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
                         cipher.init(Cipher.DECRYPT_MODE, vaultKey(), GCMParameterSpec(128, iv))
-                        out.put("data", String(cipher.doFinal(ct), Charsets.UTF_8))
+                        val clear = String(cipher.doFinal(ct), Charsets.UTF_8)
+                        CustomApi.load(clear)
+                        out.put("data", clear)
                     }
                     invoke.resolve(out)
                 } catch (e: Exception) {
@@ -412,7 +414,8 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
         work.execute {
             synchronized(vaultLock) {
                 try {
-                    if (args.data.isEmpty()) {
+                    CustomApi.load(args.data)
+                    val saved = if (args.data.isEmpty()) {
                         vaultPrefs.edit().clear().commit()
                     } else {
                         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -423,6 +426,7 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
                             .putString(VAULT_CT, Base64.encodeToString(ct, Base64.NO_WRAP))
                             .commit()
                     }
+                    check(saved)
                     invoke.resolve()
                 } catch (e: Exception) {
                     Log.w("VISION", "Vault write", e)
@@ -465,4 +469,20 @@ class BrainPlugin(private val activity: Activity) : Plugin(activity) {
         const val VAULT_IV = "iv"
         const val VAULT_CT = "ct"
     }
+}
+
+// The manual service is allowed only for its exact vault-bound URL and dedicated credential.
+internal object CustomApi {
+    @Volatile private var binding: Pair<String, String>? = null
+    fun load(data: String) {
+        binding = null
+        if (data.isEmpty()) return
+        val link = org.json.JSONObject(data).optJSONObject("linkSecrets") ?: return
+        val base = link.optString("cloudBase").trimEnd('/')
+        val key = link.optString("cloudKey")
+        if (key.isBlank() || !Regex("""https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:/[A-Za-z0-9_.~-]+)*""").matches(base)) return
+        if (listOf("key","google","nvidia","openrouter","claude","openai","xai","deepseek").any { link.optString(it) == key }) return
+        binding = Pair("$base/chat/completions", key)
+    }
+    fun accepts(url: String, key: String): Boolean = binding == Pair(url, key)
 }

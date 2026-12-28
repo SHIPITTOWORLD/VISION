@@ -9,7 +9,7 @@ import { invoke } from '@tauri-apps/api/core';
 
 export const LINK_STORAGE = 'ultron.phone';
 export const PC_KEYS_STORAGE = 'ultron.phone.pckeys';
-export const LINK_SECRET_KEYS = ['key', 'nvidia', 'openrouter', 'google', 'claude', 'openai', 'xai', 'deepseek', 'cloudKey'] as const;
+export const LINK_SECRET_KEYS = ['key', 'nvidia', 'openrouter', 'google', 'claude', 'openai', 'xai', 'deepseek', 'cloudKey', 'cloudBase'] as const;
 export type LinkSecretKey = (typeof LINK_SECRET_KEYS)[number];
 export type LinkSecrets = Partial<Record<LinkSecretKey, string>>;
 
@@ -37,12 +37,16 @@ export const onPhoneApp = (): boolean =>
   /Android/i.test(navigator.userAgent);
 
 let cache: { linkSecrets: LinkSecrets; pcKeys: VaultPcKeys } = { linkSecrets: {}, pcKeys: {} };
-let keystoreWritable = true;
+// A failed Keystore write leaves the new credentials in memory only.
+function sessionOnly() {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function')
+    window.dispatchEvent(new Event('vision:vault-unavailable'));
+}
 let secretsTouched = false;
 let pcKeysTouched = false;
 let writeChain: Promise<void> = Promise.resolve();
 
-export const useVault = (): boolean => onPhoneApp() && keystoreWritable;
+export const useVault = (): boolean => onPhoneApp();
 
 function hasAnyValue(o: Record<string, unknown>): boolean {
   return Object.values(o).some((v) => (Array.isArray(v) ? v.length > 0 : !!v));
@@ -113,8 +117,8 @@ export async function hydrateVault(): Promise<void> {
         if (hasLegacyPcKeys) localStorage.removeItem(PC_KEYS_STORAGE);
       }
     } catch {
-      // Keystore write failed: keep the legacy plain entries in localStorage and fall back to it.
-      keystoreWritable = false;
+      // Preserve the original migration input for a retry.
+      sessionOnly();
     }
   }
 }
@@ -153,8 +157,7 @@ export async function saveLinkSecrets(
     await persistVault();
     if (publicPart && typeof localStorage !== 'undefined') localStorage.setItem(LINK_STORAGE, JSON.stringify(publicPart));
   } catch {
-    keystoreWritable = false;
-    if (fullFallback && typeof localStorage !== 'undefined') localStorage.setItem(LINK_STORAGE, JSON.stringify(fullFallback));
+    sessionOnly();
   }
 }
 
@@ -185,8 +188,7 @@ export async function writeVaultPcKeys(pc: VaultPcKeys): Promise<void> {
       /* ignore */
     }
   } catch {
-    keystoreWritable = false;
-    if (typeof localStorage !== 'undefined') localStorage.setItem(PC_KEYS_STORAGE, JSON.stringify(pc));
+    sessionOnly();
   }
 }
 
@@ -200,7 +202,7 @@ export async function clearVaultPcKeys(): Promise<void> {
   try {
     await persistVault();
   } catch {
-    keystoreWritable = false;
+    sessionOnly();
   } finally {
     try {
       if (typeof localStorage !== 'undefined') localStorage.removeItem(PC_KEYS_STORAGE);
@@ -213,7 +215,6 @@ export async function clearVaultPcKeys(): Promise<void> {
 /** Test helper: clear in-memory vault cache between unit tests. */
 export function resetVaultCache(): void {
   cache = { linkSecrets: {}, pcKeys: {} };
-  keystoreWritable = true;
   secretsTouched = false;
   pcKeysTouched = false;
   writeChain = Promise.resolve();

@@ -98,7 +98,7 @@ describe('Android Keystore vault', () => {
     expect(nativeVault.stored).toContain(NV);
   });
 
-  it('keeps localStorage entries and falls back to localStorage if Keystore write fails during migration', async () => {
+  it('preserves migration input but never adds new plaintext credentials on failure', async () => {
     nativeVault.failWrite = true;
     localStorage.setItem(
       'ultron.phone',
@@ -108,7 +108,7 @@ describe('Android Keystore vault', () => {
 
     await hydrateVault();
 
-    expect(useVault()).toBe(false);
+    expect(useVault()).toBe(true);
     expect(nativeVault.stored).toBe('');
     expect(JSON.parse(localStorage.getItem('ultron.phone') || '{}')).toMatchObject({ key: 'legacy-pair', nvidia: NV });
     expect(JSON.parse(localStorage.getItem('ultron.phone.pckeys') || '{}')).toEqual({ openrouter: 'or-legacy' });
@@ -116,26 +116,27 @@ describe('Android Keystore vault', () => {
     expect(pcKeys().openrouter).toBe('or-legacy');
     expect(authHeaders()['X-Ultron-Phone']).toBe('legacy-pair');
 
-    // Subsequent saves continue using localStorage instead of dropping keys.
+    // A new key stays in the volatile cache.
     saveLink({ ...loadLink(), claude: CL });
     await new Promise((r) => setTimeout(r, 0));
-    expect(JSON.parse(localStorage.getItem('ultron.phone') || '{}').claude).toBe(CL);
+    expect(JSON.parse(localStorage.getItem('ultron.phone') || '{}').claude).toBeUndefined();
     expect(loadLink().claude).toBe(CL);
   });
 
-  it('falls back to localStorage when a fresh Keystore save or PC-key copy fails', async () => {
+  it('keeps new keys in memory only if Keystore writes fail', async () => {
     nativeVault.failWrite = true;
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ nvidia: NV })));
 
     saveLink({ ...loadLink(), address: 'https://my-pc.tail1.ts.net', key: 'new-pair-123456', claude: CL });
     await new Promise((r) => setTimeout(r, 0));
 
-    expect(useVault()).toBe(false);
-    expect(JSON.parse(localStorage.getItem('ultron.phone') || '{}')).toMatchObject({ key: 'new-pair-123456', claude: CL });
+    expect(useVault()).toBe(true);
+    expect(localStorage.getItem('ultron.phone')).not.toContain('new-pair-123456');
+    expect(localStorage.getItem('ultron.phone')).not.toContain(CL);
     expect(loadLink().key).toBe('new-pair-123456');
 
     await copyPcKeys('https://my-pc.tail1.ts.net', 'new-pair-123456');
-    expect(JSON.parse(localStorage.getItem('ultron.phone.pckeys') || '{}')).toEqual({ nvidia: NV });
+    expect(localStorage.getItem('ultron.phone.pckeys')).toBeNull();
     expect(pcKeys().nvidia).toBe(NV);
   });
 });

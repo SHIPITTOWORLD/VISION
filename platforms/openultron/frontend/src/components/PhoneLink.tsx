@@ -71,7 +71,7 @@ export function PhoneLinkSettings(p: {
         <>
           <p className="jv-hint" role="status">
             {p.linked
-              ? `Linked to ${link.address.replace('https://', '')}. Same brain, tools and chat as your PC.`
+              ? `Linked to ${link.address.replace('https://', '')}. Ask your PC or start a task with /windows. Review inputs on the PC.`
               : paired
                 ? 'Your PC isn’t answering, so VISION runs on this phone until it does.'
                 : 'On your PC, open VISION, then Settings, Phone, Pair my phone. Scan the code it shows.'}
@@ -107,13 +107,30 @@ export function PhoneLinkSettings(p: {
 /** Any other AI with an OpenAI-style address. It stays off until you switch it on, because it may cost you. */
 export function OtherAi({ link, onChange, onSave }: { link: PhoneLink; onChange: (l: PhoneLink) => void; onSave: (l: PhoneLink) => void }) {
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState('');
+  const savedBase = useRef(link.cloudBase);
+  const save = () => {
+    const base = link.cloudBase.trim().replace(/\/+$/, '');
+    if (link.cloudKey && (!/^https:\/\/[a-zA-Z0-9.-]+(?::[0-9]{1,5})?(?:\/[a-zA-Z0-9_.~-]+)*$/.test(base) || base.endsWith('/chat/completions') || !link.cloudModel.trim()))
+      return setError('Enter an HTTPS base URL without /chat/completions and a model ID.');
+    if (link.cloudKey && [link.key, link.google, link.nvidia, link.xai, link.openai, link.claude, link.deepseek, link.openrouter].includes(link.cloudKey))
+      return setError('Use a separate key for this provider.');
+    savedBase.current = base;
+    onSave({ ...link, cloudBase: base, cloudKey: link.cloudKey.trim(), cloudModel: link.cloudModel.trim() });
+    setError('');
+    setSaved(true);
+  };
   const field = (k: 'cloudBase' | 'cloudKey' | 'cloudModel') => ({
     value: link[k],
-    onChange: (e: { target: { value: string } }) => (setSaved(false), onChange({ ...link, [k]: e.target.value })),
+    onChange: (e: { target: { value: string } }) => (setSaved(false), onChange({ ...link, ...(k === 'cloudBase' && savedBase.current !== e.target.value ? { cloudKey: '' } : {}), [k]: e.target.value })),
   });
   return (
     <>
       <p className="jv-hint">For any AI service with an OpenAI-style address. Your key stays on this phone and goes only to that address.</p>
+      <label>
+        API address
+        <input {...field('cloudBase')} autoCapitalize="none" />
+      </label>
       <label>
         API key
         <input type="password" {...field('cloudKey')} autoComplete="off" />
@@ -122,13 +139,9 @@ export function OtherAi({ link, onChange, onSave }: { link: PhoneLink; onChange:
         Model
         <input {...field('cloudModel')} autoCapitalize="none" />
       </label>
-      <label>
-        API address
-        <input {...field('cloudBase')} autoCapitalize="none" />
-      </label>
-      <button className="jv-reset jv-go" onClick={() => (onSave(link), setSaved(true))}>Save</button>
+      <button className="jv-reset jv-go" onClick={save}>Save</button>
       <p className="jv-hint" role="status">
-        {saved ? 'Saved. ' : ''}It may cost you, so it stays off until you switch it on under AI and keys.
+        {error || (saved ? 'Saved. ' : '')} It may cost you, so it stays off until you switch it on under AI and keys.
       </p>
     </>
   );

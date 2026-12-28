@@ -239,7 +239,7 @@ export async function* answer(route: Route, messages: Msg[], image: string | nul
   const both = AbortSignal.any([signal, quiet.signal]);
   const body = JSON.stringify({ ...route.body, stream: true });
   try {
-    for await (const line of NO_CORS.test(route.url)
+    for await (const line of (route.name === 'Your AI' || NO_CORS.test(route.url))
       ? native('cloud', { url: route.url, key: route.key, body }, both)
       : web(route.url, route.key, body, both)) {
       const text = sseText(line);

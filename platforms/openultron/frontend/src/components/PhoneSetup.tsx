@@ -95,7 +95,7 @@ export function KeyStep({ link, onSave }: { link: PhoneLink; onSave: (l: PhoneLi
     if (known && known !== open) return setNote('This looks like a key for a different provider. Select that provider first.');
     const owner = known || (open === 'deepseek' && /^sk-\S{16,}$/.test(k) ? 'deepseek' : null);
     setKey(k);
-    if (!owner) return setNote('That isn’t an AI key. Keys start like this: OpenRouter sk-or-, NVIDIA nvapi-, Google AQ. or AIza, Claude sk-ant-api, OpenAI sk-proj-.');
+    if (!owner) return setNote('Check the full key and selected provider. DeepSeek keys begin with sk- and Grok keys begin with xai-.');
     setBusy(true);
     setNote('Checking…');
     const problem = FREE.includes(owner) ? await tryKey(link, owner, k) : '';
@@ -155,7 +155,7 @@ export function KeyStep({ link, onSave }: { link: PhoneLink; onSave: (l: PhoneLi
             <div>
               <button onClick={() => b !== 'other' && show(open === b ? null : b)} aria-expanded={open === b}>
                 <b>{name}</b>
-                <small>{free ? 'Free' : 'Paid'} · {!has ? 'Add a key' : `${keySource}, ${on ? 'on' : 'off'}`}</small>
+                <small>{free ? 'Check quota' : 'Paid'} · {!has ? 'Add a key' : `${keySource}, ${on ? 'on' : 'off'}`}</small>
               </button>
               {has && <input type="checkbox" role="switch" checked={on} onChange={(e) => flip(b, e.target.checked)} aria-label={`Use ${name}`} />}
             </div>

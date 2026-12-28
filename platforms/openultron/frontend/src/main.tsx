@@ -50,3 +50,7 @@ initApiBase().finally(() => {
     </StrictMode>,
   );
 });
+
+window.addEventListener('vision:vault-unavailable', () => {
+  window.alert('Android could not save this change securely. New keys stay in memory until you close VISION. Unlock your phone and save again.');
+}, { once: true });
