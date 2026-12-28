@@ -11,17 +11,19 @@ VISION is an early release for one user on a trusted computer. Run it as an ordi
 
 ## What leaves your device
 
-Any eligible provider can receive your prompt and task context, including previously approved input, page or window text, and NOCA desktop screenshots. Configure only providers you trust with that task. Each provider's terms and retention policies apply. Optional dictation uses your browser's speech service, which may send audio to a third party.
+Any eligible provider can receive your prompt and task context, including previously approved input, page or window text, and NOCA desktop screenshots. Configure only providers you trust with that task. Each provider's terms and retention policies apply. The Windows global voice shortcut uses the installed Windows speech engine for one utterance. Browser dictation can use a third-party speech service. Spoken replies may be audible to others.
 
-The browser uses a disposable Chromium profile. Loading a page runs its scripts and may contact third parties. URL checks and browser sandboxing do not isolate your network. Use only trusted public pages. Watch never sends model-selected inputs, but page loads themselves can have side effects.
+Model-driven Browser tasks use a disposable Chromium profile. Loading a page runs its scripts and may contact third parties. URL checks and browser sandboxing do not isolate your network. Use only trusted public pages. Watch never sends model-selected inputs, but page loads themselves can have side effects.
 
-Windows Pilot controls the real desktop. Foreground checks cannot eliminate races. Keep unrelated sensitive windows closed and leave the pointer and keyboard idle during input.
+Direct desktop commands can open your signed-in Chrome profile. VISION reads Chrome profile names from Local State. Windows accessibility can read visible inbox previews and enter contact details in a matching Greenhouse form. The assistant does not read stored passwords or extension data. Selected files and form values may reach the site before you submit. Use only trusted job links. Inbox previews from this shortcut are held in memory. Chrome history and the site’s own records are separate.
+
+The desktop workspace defaults to **Approve task**. Starting a task allows the local policy to dispatch routine inputs without further interaction. Risk checks rely on control names and context, which can be misleading. Choose **Review each step** before giving a model control on an unfamiliar site. This option does not delay direct commands or explicitly selected attachments. Windows Pilot controls the real desktop. Foreground checks cannot eliminate races. Keep unrelated sensitive windows closed and leave the pointer and keyboard idle during input.
 
 **NOCA VM** runs a disposable offline Linux guest under QEMU. Do not run untrusted code in the guest or treat the VM as safe for hostile content. It has no network device, shared disk or host folder. The controller runs under a regular guest account. The host receives screenshots over a serial connection and may send them to eligible models. Provider keys stay on the host. Closing the task discards the guest filesystem. The console holds up to four recent final images in memory until eviction, history clearing or process exit.
 
 **External VM** uses NOCA Lite and should target a disposable machine without personal data. NOCA may keep screenshots and task records in the sandbox. Approved text can also appear in local CLI process arguments.
 
-Treat all model output and target content as untrusted. Never enter passwords, one-time codes, personal data or payment details into a task. Review the target before approving anything. Stop prevents future steps. A request or input already dispatched may still complete.
+Treat all model output and target content as untrusted. Keep passwords, one-time codes, personal data and payment details out of model prompts. Review the target before approving anything. Stop prevents future steps. A request or input already dispatched may still complete.
 
 ## History
 

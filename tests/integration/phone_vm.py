@@ -65,10 +65,12 @@ async def test_phone_to_local_vm(tmp_path):
                                 assert (await phone.post(path)).status_code == 404
                                 assert job["source"] == "Android" and approval["image"]
                                 print("Desktop approval", approval["description"], flush=True)
+                                assert previous is None, "Task approval requested twice"
                                 previous = ticket
-                                queue.approve(uid, ticket)
+                                queue.approve(uid, ticket, scope="task")
                             await asyncio.sleep(0.2)
                 job = queue.history()[0]
+                assert previous and job["approval_mode"] == "task"
                 assert job["result"] == "Typed", job["events"][:3]
                 assert job["steps"] == 2 and job["paid_calls"] == 0 and job["final_view"]
                 assert len(calls) == 4 and calls[0] != calls[1] and calls[1:] == [calls[1]] * 3

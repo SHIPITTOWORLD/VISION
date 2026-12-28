@@ -1,6 +1,6 @@
 # VISION for Android
 
-[Download the signed APK](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.3.0/VISION-0.3.0-x64-arm64.apk) on an ARM64 or x86-64 device running Android 7.0 or newer. Check the [release checksums](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.3.0/SHA256SUMS.txt) before opening it. Android may require permission for your browser or file manager to install an APK. You can revoke that permission after installation. Use an up-to-date Android System WebView.
+[Download the signed APK](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.4.0/VISION-0.4.0-x64-arm64.apk) on an ARM64 or x86-64 device running Android 7.0 or newer. Check the [release checksums](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.4.0/SHA256SUMS.txt) before opening it. Android may require permission for your browser or file manager to install an APK. You can revoke that permission after installation. Use an up-to-date Android System WebView.
 
 <p align="center">
   <img src="assets/android-setup.png" alt="VISION setup with PC, API key and on-device options" width="31%">
@@ -28,7 +28,7 @@ Both devices need [Tailscale](https://tailscale.com/download) on the same privat
 
 1. Start the desktop app and connect an unmetered route. On the PC, click **Android → Start pairing**.
 2. On Android, open **Settings → Your PC** and scan the private code. Alternatively, enter the displayed HTTPS address and pairing key. Only pair a trusted device.
-3. Under **Your PC → Virtual desktop**, enter a task and choose **Send to virtual desktop**. The PC needs the full Windows installation and an unmetered image-capable route. Approve the inputs and review the result on the PC. The temporary desktop runs on the computer and is discarded after the task.
+3. Under **Your PC → Virtual desktop**, enter a task and choose **Send to virtual desktop**. The PC needs the full Windows installation and an unmetered image-capable route. Review the first input on your PC and choose **Approve task** for the remaining guest actions. Check the result on the PC. The temporary desktop runs on the computer and is discarded after the task.
 
 You can also send a text question or type a command in chat.
 
@@ -39,6 +39,6 @@ You can also send a text question or type a command in chat.
 | `/vm Write a packing list in the editor` | Starts a fresh offline desktop on the PC |
 | `/noca vision-lite Read the active window title` | Uses the named NOCA Lite sandbox |
 
-Review tasks marked with the phone icon on the PC. Only the desktop console can approve a proposed input. The bridge accepts text and uses routes marked unmetered. It has no API for exporting desktop credentials. The phone may sync queued chat to the PC. The bridge keeps the latest 100 synced entries in memory during pairing. Desktop tasks also appear in the PC's local history.
+Review tasks marked with the phone icon on the PC. Only the PC can approve a proposed input. Phone tasks start in step review and cannot call the signed-in Chrome shortcuts. The bridge accepts text and uses routes marked unmetered. It has no API for exporting desktop credentials. The phone may sync queued chat to the PC. The bridge keeps the latest 100 synced entries in memory during pairing. Desktop tasks also appear in the PC's local history.
 
 Click **Android → Disconnect** to revoke the code, or quit VISION on the PC. Existing jobs stay in the desktop queue until finished or stopped. A new session needs a new pairing code. Standalone mode uses the phone's own keys.

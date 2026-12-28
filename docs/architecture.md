@@ -21,11 +21,11 @@ The broader OpenUltron Python backend, NOCA research agents, evaluation harnesse
 
 ## Execution loop
 
-1. [The server](../vision/server.py) accepts a local authenticated task. [The queue](../vision/tasks.py) keeps up to 12 active tasks, limits concurrent work to four slots and serializes Windows input.
+1. [The server](../vision/server.py) accepts a local authenticated task. [The queue](../vision/tasks.py) keeps up to 12 active tasks, limits concurrent work to four slots and serializes Windows input. [Desktop shortcuts](../vision/quick.py) run recognized commands locally. [The Windows assistant](../vision/assistant.py) handles global shortcuts, speech and the native review window. [Chrome integration](../vision/chrome.py) uses Windows accessibility in a newly opened window. Phone tasks cannot invoke these shortcuts.
 2. Ask needs only the user's prompt. Browser and Windows read text and numbered controls. A NOCA observation includes a screenshot and the controller's state ID. A watch reopens its page for each read.
 3. [The router](../vision/providers.py) sends one complete inference request at a time. It handles provider cooldowns and checks the task's paid allowance on every attempt. No tool runs inside the retry loop.
 4. [The action adapter](../vision/actions.py) parses a single Pilot command. It translates approved command types to NOCA click, key press, shortcut or text input objects. The model cannot name a shell command, pick the target, or mint an approval.
-5. The user sees the proposed input. A one-use ticket binds approval to the waiting task. The target adapter checks the selected element or dispatches to NOCA with its state ID. A timeout or ambiguous result ends that run. Inspect the target before retrying.
+5. [Task approval](../vision/approval.py) checks the target, action and control. Under task approval, routine actions proceed within a 24-action limit. Other actions require a one-use ticket. The built-in offline VM permits task approval for the whole run. External VM actions always require review. Browser controls are checked before dispatch. A stale or obstructed control can trigger a fresh observation before any click. An ambiguous result after dispatch stops the run to avoid repeating an action.
 6. The next model receives an updated observation and the completed actions. The console shows the final model report and event history. Verify consequential results yourself.
 
 Watch runs a separate read-only loop with the previous report as context. It excludes metered providers and never dispatches an action. Check intervals begin after the preceding report. A page load failure ends that watch.

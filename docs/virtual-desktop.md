@@ -4,12 +4,12 @@
 
 1. Install the [Windows x64 release](https://github.com/SHIPITTOWORLD/VISION/releases/latest) and save a key for an image-capable model. The default DeepSeek text model cannot read screenshots. If you use a billed account, mark it metered and choose a request allowance.
 2. Choose **NOCA VM**, enter a task and click **Run task**. Try “Type VISION works into the open editor.” No VM name, host password, extra download, Docker, WSL or BIOS change is needed.
-3. Allow several minutes for a cold start. Check the screenshot and proposed action. **Approve once** permits one click, key press or text entry. You can stop the task instead.
+3. Allow several minutes for a cold start. **Approve task** allows up to 24 actions in this disposable guest. Choose **Review each step** to inspect screenshots and authorize individual inputs.
 4. Read the report and check the last image. Copy any text you want to keep before clearing history or closing VISION. The guest is destroyed when the task ends. Up to four final screenshots are held in memory.
 
 The installer includes QEMU, a Debian kernel and a compressed desktop image. The VM needs 2 GB of RAM plus emulator overhead. Close unused apps if memory is tight. The guest has no network adapter, shared host folders or persistent disk. VISION on the host contacts your providers and sends screenshots. Each task gets its own text editor, calculator, file manager and terminal. Use **Browser** to visit a public website or **Windows** to work in a local app.
 
-On a [paired Android device](android.md), choose **Settings → Your PC → Virtual desktop**. The computer must be awake and running VISION. Phone submissions use unmetered routes only.
+On a [paired Android device](android.md), choose **Settings → Your PC → Virtual desktop**. The computer must be awake and running VISION. Phone submissions use unmetered routes only and start in step review. On the PC, choose **Approve task** to authorize the remaining steps in that guest.
 
 ## Optional external VM
 
