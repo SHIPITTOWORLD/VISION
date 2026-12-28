@@ -4,6 +4,7 @@ import secrets
 import socket
 import threading
 import webbrowser
+from contextlib import suppress
 from pathlib import Path
 
 import uvicorn
@@ -44,7 +45,8 @@ def main():
             log_level="warning",
             proxy_headers=False,
         )
-        uvicorn.Server(config).run(sockets=[sock])
+        with suppress(KeyboardInterrupt):
+            uvicorn.Server(config).run(sockets=[sock])
 
 
 if __name__ == "__main__":

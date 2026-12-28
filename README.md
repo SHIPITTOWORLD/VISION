@@ -14,7 +14,13 @@ Ask VISION to find a release note, check a page every hour, or work in a window 
 
 ## Get started
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Git](https://git-scm.com/downloads), then run the following commands.
+With [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Git](https://git-scm.com/downloads) installed, launch directly from GitHub.
+
+```sh
+uvx --from git+https://github.com/SHIPITTOWORLD/VISION.git vision
+```
+
+For a local checkout with locked dependencies, use these commands instead.
 
 ```sh
 git clone https://github.com/SHIPITTOWORLD/VISION.git
@@ -34,7 +40,7 @@ For **Browser** and **Watch**, use a compatible Chromium browser or install the 
 uv run --locked --no-dev playwright install chromium
 ```
 
-Try **Explore a page**. The example opens a public site in a fresh browser and asks what the domain is for. You can also dictate a task in browsers that support speech recognition.
+Try **Explore a page** to read a public site in a fresh browser. You can also dictate a task in browsers that support speech recognition.
 
 <details>
 <summary>See the first-run window</summary>
@@ -51,7 +57,7 @@ VISION is free, open-source software. There is no VISION subscription. Each prov
 | --- | --- | --- |
 | [Google Gemini](https://aistudio.google.com/apikey) | Sign in to Google AI Studio and copy a Gemini API key. | Eligible new accounts may receive a default key after accepting Google's terms. Existing users may need to select a project. [Free tier and pricing](https://ai.google.dev/gemini-api/docs/pricing) |
 | [NVIDIA](https://build.nvidia.com/) | Choose a hosted model and get an API key. | Check your account's credits, limits and model terms. |
-| [Grok by xAI](https://console.x.ai/) | Create an API key in the console. | [API credits](https://docs.x.ai/docs/tutorial) may be required. |
+| [Grok by xAI](https://console.x.ai/) | Create an API key in the console. | [API credits](https://docs.x.ai/docs/tutorial) are required for standard accounts. |
 | [OpenAI](https://platform.openai.com/api-keys) | Create a project key with API access. | API billing is separate from a ChatGPT subscription. |
 | [Ollama](https://ollama.com/) | Enter the name of an installed model under **Local fallback**. | Optional after setup. Inference uses your hardware. |
 

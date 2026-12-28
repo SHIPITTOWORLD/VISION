@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@v7
@@ -19,6 +19,6 @@ jobs:
       - run: uv sync --locked --python 3.12
       - run: uv run --locked ruff check vision tests
       - run: uv run --locked ruff format --check vision tests
-      - run: uv run --locked playwright install --with-deps chromium
+      - run: google-chrome --version
       - run: uv run --locked pytest -q
       - run: uv build --wheel

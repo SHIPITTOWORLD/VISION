@@ -4,6 +4,7 @@ import asyncio
 import ipaddress
 import shutil
 import socket
+import sys
 from urllib.parse import urlsplit
 
 from playwright.async_api import Error, async_playwright
@@ -49,6 +50,9 @@ async def public_origin(url):
 def browser_options(chromium):
     from pathlib import Path
 
+    # Ubuntu grants the installed browser sandbox permissions via its AppArmor profile.
+    if sys.platform.startswith("linux") and shutil.which("google-chrome"):
+        return {"executable_path": shutil.which("google-chrome")}
     if Path(chromium.executable_path).exists():
         return {}
     result = _browser_binary()
