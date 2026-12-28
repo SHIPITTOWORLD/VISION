@@ -66,3 +66,12 @@ describe('Phone security UI', () => {
     expect(html).not.toContain('Key from your PC');
   });
 });
+
+it('offers the virtual desktop only while connected to a paired PC', () => {
+  const link = { ...loadLink(), address: 'https://pc.tail1.ts.net', standalone: false, key: 'fixture' };
+  const panel = (linked: boolean) => renderToStaticMarkup(
+    <PhoneLinkSettings link={link} linked={linked} onChange={vi.fn()} onSave={vi.fn()} onScan={vi.fn()} onForget={vi.fn()} />,
+  );
+  expect(panel(false)).not.toContain('Send to virtual desktop');
+  expect(panel(true)).toContain('Send to virtual desktop');
+});

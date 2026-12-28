@@ -79,3 +79,11 @@ it('a failed look is not remembered as done', async () => {
   store.set('ultron.update.found', '{broken');
   expect(lastFound(phone)).toBeNull();
 });
+
+it('offers the dual-ABI release to ARM64 and x86-64 only', () => {
+  const dual = [release('v0.3.0', 'VISION-0.3.0-x64-arm64.apk')];
+  for (const abi of ['arm64-v8a', 'x86_64']) {
+    expect(pick(dual, { version: '0.2.0', abis: [abi] })?.version).toBe('0.3.0');
+  }
+  expect(pick(dual, { version: '0.2.0', abis: ['armeabi-v7a', 'x86'] })).toBeNull();
+});
