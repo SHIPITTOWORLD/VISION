@@ -5,6 +5,10 @@
 export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
+  { version: '0.3.0', items: [
+    ['Virtual desktop', 'Send a task to the disposable NOCA desktop on your paired computer. Choose Settings → Your PC → Virtual desktop.'],
+    ['Device support', 'This release runs on ARM64 and x86-64 devices.']
+  ] },
   { version: "0.2.0", items: [
     ["VISION for Android", "Run Pilot on your phone, teach it routines and keep your keys in the Android Keystore."],
     ["More providers", "Use DeepSeek or Grok, or add an OpenAI-compatible service under AI and keys."]

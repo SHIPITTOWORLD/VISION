@@ -40,7 +40,7 @@ export function pick(releases: Release[], phone: Pick<Phone, 'version' | 'abis'>
   for (const r of releases) {
     const version = /^v(\d+\.\d+\.\d+)/.exec(r.tag_name)?.[1];
     if (!version || r.draft || !isNewer(version, best?.version ?? phone.version)) continue;
-    const file = phone.abis.map((abi) => r.assets.find((a) => CHIP[abi] && a.name.endsWith(`-${CHIP[abi]}.apk`))).find(Boolean);
+    const file = phone.abis.map((abi) => r.assets.find((a) => CHIP[abi] && (a.name.endsWith(`-${CHIP[abi]}.apk`) || (['arm64-v8a', 'x86_64'].includes(abi) && a.name.endsWith('-universal.apk'))))).find(Boolean);
     const sha256 = file?.digest?.replace(/^sha256:/, '');
     if (file && sha256) best = { version, url: file.browser_download_url, sha256, mb: Math.round(file.size / 1e6), news: whatsNew(r.body ?? '') };
   }

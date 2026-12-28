@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScanLine, X } from 'lucide-react';
 import { cloudNames, pcKeys } from '../lib/brain';
-import { readQr, type PhoneLink } from '../lib/phone';
+import { loadLink, readQr, type PhoneLink } from '../lib/phone';
 import { linkCode, parseTailnetAddress, qr, readLinkCode } from '../lib/qr';
 import { CAM_CSS, openCam } from './PhoneVision';
 
@@ -46,6 +46,30 @@ export function PhoneLinkSettings(p: {
   const pc = pcKeys();
   const hasPcKeys = (['nvidia', 'openrouter', 'google', 'claude', 'openai'] as const).some((k) => !!pc[k]) || !!pc.other;
   const [linkError, setLinkError] = useState('');
+  const [goal, setGoal] = useState('');
+  const [status, setStatus] = useState('');
+  const [busy, setBusy] = useState(false);
+  const sendVm = async () => {
+    const saved = loadLink();
+    const host = parseTailnetAddress(saved.address);
+    if (!host || !saved.key || saved.standalone || !p.linked || !goal.trim() || busy) return;
+    setBusy(true);
+    setStatus('Sending to your PC…');
+    try {
+      const result = await fetch(host + '/v1/ultron/vm', {
+        method: 'POST', redirect: 'error',
+        headers: { 'Content-Type': 'application/json', 'X-Ultron-Phone': saved.key },
+        body: JSON.stringify({ prompt: goal.trim() }),
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!result.ok) throw new Error();
+      const reply = await result.json();
+      if (reply.queued) setGoal('');
+      setStatus(reply.queued ? 'Queued. Review proposed inputs on your PC.' : 'Check for an unmetered image provider and VISION 0.3 or newer on the PC.');
+    } catch {
+      setStatus('No confirmation. Check the PC queue before sending again.');
+    } finally { setBusy(false); }
+  };
   const field = (k: 'address' | 'key') => ({
     value: link[k],
     onChange: (e: { target: { value: string } }) => {
@@ -74,8 +98,16 @@ export function PhoneLinkSettings(p: {
               ? `Linked to ${link.address.replace('https://', '')}. Ask your PC or start a task with /windows. Review inputs on the PC.`
               : paired
                 ? 'Your PC isn’t answering, so VISION runs on this phone until it does.'
-                : 'On your PC, open VISION, then Settings, Phone, Pair my phone. Scan the code it shows.'}
+                : 'On your PC, open VISION → Android → Start pairing, then scan the code.'}
           </p>
+          {p.linked && <section aria-label="Virtual desktop">
+            <label>Virtual desktop
+              <input value={goal} placeholder="What should the VM do?" maxLength={2000} onChange={e => setGoal(e.target.value)} />
+            </label>
+            <p className="jv-hint">Starts a fresh offline desktop on your PC. The PC shares screenshots with its unmetered model providers. Review inputs on the PC.</p>
+            <button className="jv-reset jv-go" disabled={busy || !goal.trim()} onClick={sendVm}>Send to virtual desktop</button>
+            {status && <p className="jv-hint" role="status">{status}</p>}
+          </section>}
           <button className="jv-reset jv-go" onClick={p.onScan}>
             <ScanLine size={18} aria-hidden /> {paired ? 'Scan a new code' : 'Scan the QR code'}
           </button>

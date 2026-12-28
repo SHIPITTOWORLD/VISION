@@ -7,7 +7,7 @@ export type SetupStep = 'start' | 'key' | 'gemma';
 const NAMES: Record<Provider, string> = { openrouter: 'OpenRouter', nvidia: 'NVIDIA', google: 'Google', claude: 'Claude', deepseek: 'DeepSeek', xai: 'Grok', openai: 'OpenAI' };
 const BRAINS: (Provider | 'other')[] = ['openrouter', 'nvidia', 'google', 'deepseek', 'xai', 'claude', 'openai', 'other'];
 const SIGN_IN: Record<Provider, string> = {
-  openrouter: 'It’s free, no card needed.',
+  openrouter: 'Check your account for current model quotas.',
   nvidia: 'It’s free; it may ask for your phone number.',
   google: 'It’s free, no card needed, and good with photos. On the free plan Google may use what you send to improve its products. If you turned on billing there, it costs you.',
   claude: 'You pay Anthropic for what you use.',
@@ -43,11 +43,11 @@ export function PhoneSetup(p: { link: PhoneLink; step: SetupStep; onStep: (s: Se
       </header>
       {step === 'start' && (
         <>
-          <h2>How should I think?</h2>
+          <h2>Set up VISION</h2>
           <p>Add your API keys, run Gemma on this phone or pair with a PC.</p>
           <button className="pu-way" onClick={p.onScan}>
             <Monitor size={26} aria-hidden />
-            <span><b>Link my PC</b><small>Use an OpenUltron-compatible PC. Review pairing before sharing access.</small></span>
+            <span><b>Link my PC</b><small>Send tasks to VISION on your computer, including its virtual desktop.</small></span>
           </button>
           <button className="pu-way" onClick={() => setStep('key')}>
             {clouds.length ? <Check size={26} aria-hidden /> : <KeyRound size={26} aria-hidden />}
