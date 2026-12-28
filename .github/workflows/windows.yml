@@ -53,7 +53,7 @@ jobs:
         with:
           msystem: UCRT64
           update: true
-          install: mingw-w64-ucrt-x86_64-qemu mingw-w64-ucrt-x86_64-ncurses mingw-w64-ucrt-x86_64-binutils
+          install: mingw-w64-ucrt-x86_64-qemu mingw-w64-ucrt-x86_64-sdl3 mingw-w64-ucrt-x86_64-ncurses mingw-w64-ucrt-x86_64-binutils
       - name: Package QEMU
         shell: msys2 {0}
         run: bash installer/windows/package-qemu.sh
@@ -64,7 +64,7 @@ jobs:
             choco install innosetup --yes --no-progress
           }
           ./installer/windows/build.ps1
-      - name: Install, launch, check API and uninstall
+      - name: Install, launch, exercise native Pilot and NOCA VM, and uninstall
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -101,6 +101,8 @@ jobs:
             if ($child) { Stop-Process -Id $child.ProcessId -Force }
             if (!$launcher.HasExited) { Stop-Process -Id $launcher.Id -Force }
           }
+          & "$app\runtime\python.exe" -I tests/integration/windows_pilot.py
+          if ($LASTEXITCODE) { throw 'Windows Pilot test failed' }
           $env:VISION_HOME = "$env:RUNNER_TEMP\vision-e2e"
           $env:VISION_E2E_OUT = (New-Item -Type Directory -Path "$env:RUNNER_TEMP\vm-screens" -Force).FullName
           & "$app\runtime\python.exe" -I installer/windows/e2e.py

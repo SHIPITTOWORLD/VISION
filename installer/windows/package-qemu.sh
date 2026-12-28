@@ -22,6 +22,10 @@ collect() {
   done
 }
 collect "$exe"
+# MSYS2 ships SDL2 as sdl2-compat. It opens SDL3 at runtime, so SDL3
+# and its transitive imports are invisible to the executable's PE table.
+cp /ucrt64/bin/SDL3.dll "$out/"
+collect /ucrt64/bin/SDL3.dll
 rm "$out/imports.txt"
 cp -r /ucrt64/share/qemu/. "$out/share/qemu/"
 cp -r /ucrt64/share/licenses/. "$out/licenses/"

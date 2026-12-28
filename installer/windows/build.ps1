@@ -3,11 +3,19 @@ $PSNativeCommandUseErrorActionPreference = $true
 Set-Location "$PSScriptRoot\..\.."
 $root = (Get-Location).Path
 New-Item -ItemType Directory -Force payload, out | Out-Null
-foreach ($component in 'kernel', 'desktop.zst', 'qemu-system-x86_64.exe', 'kernel-source.txt', 'debian-sources.txt', 'msys2-packages.txt') {
+foreach ($component in 'kernel', 'desktop.zst', 'SDL3.dll', 'qemu-system-x86_64.exe', 'kernel-source.txt', 'debian-sources.txt', 'msys2-packages.txt') {
     if (-not (Test-Path "payload/vm/$component")) {
         throw "VM component missing ($component). Follow docs/builds.md before packaging."
     }
 }
+# Check without the MSYS2 shell's DLL search path. Missing dynamic plugins
+# can otherwise hide a modal startup error when the installer runs headless.
+$emulator = Start-Process "$root\payload\vm\qemu-system-x86_64.exe" -ArgumentList "--version" -NoNewWindow -PassThru
+if (-not $emulator.WaitForExit(30000)) {
+    $emulator.Kill()
+    throw "Bundled QEMU failed to start. Check the packaged runtime libraries."
+}
+if ($emulator.ExitCode) { throw "QEMU exited with code $($emulator.ExitCode)" }
 uv python install 3.12 --no-bin
 $python = uv python find --managed-python --no-project 3.12
 $homeDir = Split-Path $python
