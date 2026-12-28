@@ -15,7 +15,11 @@ Any eligible provider can receive your prompt and task context, including previo
 
 The browser uses a disposable Chromium profile. Loading a page runs its scripts and may contact third parties. URL checks and browser sandboxing do not isolate your network. Use only trusted public pages. Watch never sends model-selected inputs, but page loads themselves can have side effects.
 
-Windows Pilot controls the real desktop. Foreground checks cannot eliminate races. Keep unrelated sensitive windows closed and leave the pointer and keyboard idle during input. NOCA Lite should target a disposable machine without personal data. NOCA may keep screenshots and task records in the sandbox. Approved text can also appear in local CLI process arguments.
+Windows Pilot controls the real desktop. Foreground checks cannot eliminate races. Keep unrelated sensitive windows closed and leave the pointer and keyboard idle during input.
+
+**NOCA VM** runs a disposable offline Linux guest under QEMU. Do not run untrusted code in the guest or treat the VM as safe for hostile content. It has no network device, shared disk or host folder. The controller runs under a regular guest account. The host receives screenshots over a serial connection and may send them to eligible models. Provider keys stay on the host. Closing the task discards the guest filesystem. The console holds up to four recent final images in memory until eviction, history clearing or process exit.
+
+**External VM** uses NOCA Lite and should target a disposable machine without personal data. NOCA may keep screenshots and task records in the sandbox. Approved text can also appear in local CLI process arguments.
 
 Treat all model output and target content as untrusted. Never enter passwords, one-time codes, personal data or payment details into a task. Review the target before approving anything. Stop prevents future steps. A request or input already dispatched may still complete.
 

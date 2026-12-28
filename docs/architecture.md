@@ -13,7 +13,9 @@ The source tree includes [OpenUltron](../platforms/openultron/) and [NOCA](../pl
 
 - A [small Rust launcher](../installer/windows/launcher.rs) runs one desktop session per Windows user session. The packaged runtime serves the loopback console and its tray menu. Windows Pilot uses UI Automation. Desktop mode can open Calculator, Notepad, Paint and File Explorer when installed, switch to visible app windows and use a limited set of editing shortcuts.
 - The Android build uses [OpenUltron's Rust/Tauri shell and Kotlin services](../platforms/openultron/android/) with the [phone interface](../platforms/openultron/frontend/). It has a standalone provider router, Android Keystore, voice, lessons and accessibility controls. [Phone pairing](../vision/phone.py) uses a separate temporary Tailscale Serve listener with a scoped key. It never exposes the desktop console or its approval API.
-- The [NOCA wizard](../vision/setup-noca.sh) selects a compatible upstream Go CLI, checks its release archive and runs NOCA's own credential, VM, gateway and sandbox commands. The desktop task adapter drives NOCA Lite over JSON. Heavy images are downloaded on demand.
+- The [bundled VM manager](../vision/vm.py) starts a new QEMU process for each virtual desktop task. The [Debian image](../installer/vm/) contains the [NOCA computer controller](../platforms/noca/controllers/computer_controller/). An unprivileged guest process invokes the controller in-process with a short-lived service credential. Its serial interface accepts only screenshots and single, state-bound clicks, key presses or text entries. The host holds model credentials and handles inference.
+- On Windows, QEMU connects its serial device to a single ephemeral loopback listener. The listener closes after accepting the connection. The host checks a fresh launch nonce in the boot response before issuing commands. Linux source builds use subprocess pipes.
+- The optional [NOCA wizard](../vision/setup-noca.sh) selects a compatible upstream Go CLI, checks its release archive and runs NOCA's own credential, VM, gateway and sandbox commands. The desktop task adapter drives NOCA Lite over JSON. Heavy images are downloaded on demand.
 
 The broader OpenUltron Python backend, NOCA research agents, evaluation harnesses and other development tools remain available in source. The Windows installer runs VISION's queue. It does not automatically install or run every upstream service. Build scripts and runtime dependencies are listed in [builds](builds.md) and [pyproject.toml](../pyproject.toml).
 
@@ -28,7 +30,7 @@ The broader OpenUltron Python backend, NOCA research agents, evaluation harnesse
 
 Watch runs a separate read-only loop with the previous report as context. It excludes metered providers and never dispatches an action. Check intervals begin after the preceding report. A page load failure ends that watch.
 
-## Connect a NOCA desktop
+## Connect an external NOCA desktop
 
 Follow the [VM and sandbox setup guide](virtual-desktop.md). If you have an existing registered VM and working gateway, you can also create a sandbox from the operator shell.
 
@@ -38,7 +40,7 @@ noca sandbox link vision-lab my-registered-target
 noca sandbox tools vision-lab
 ```
 
-Choose **NOCA Lite** and enter `vision-lab`. Leave the Lite session idle. VISION starts its own session, uses `noca task view` and sends one approved action to the computer service at `/actions`. It requests session termination during cleanup and never forces an existing session closed. If the process exits unexpectedly, inspect the session before manually terminating it.
+Choose **External VM** and enter `vision-lab`. Leave the Lite session idle. VISION starts its own session, uses `noca task view` and sends one approved action to the computer service at `/actions`. It requests session termination during cleanup and never forces an existing session closed. If the process exits unexpectedly, inspect the session before manually terminating it.
 
 ```sh
 noca task session status vision-lab

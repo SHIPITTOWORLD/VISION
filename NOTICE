@@ -41,8 +41,15 @@ Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 
 This product includes software developed by NVIDIA CORPORATION & AFFILIATES and third-party software. See THIRD_PARTY_NOTICES.md, THIRD_PARTY_DEPENDENCIES.csv, THIRD_PARTY_NPM_DEPENDENCIES.csv, and third_party/licenses/ for third-party attribution, licenses, and inventory scope.
 
-VISION 0.2 includes modified OpenUltron Android, frontend and Windows Pilot
+VISION 0.3 includes modified OpenUltron Android, frontend and Windows Pilot
 code, along with the NOCA source tree and an adapter for its Lite CLI.
 See platforms/openultron/NOTICE, platforms/noca/NOTICE and their respective
 license and third-party attribution files. The macOS Ollama executable is
 excluded. The NOCA setup wizard obtains the operator CLI separately.
+
+The Windows distribution bundles QEMU, its MSYS2 runtime libraries, a
+Debian Linux kernel and a Debian userspace with NOCA's computer controller.
+These components retain their own licenses, including GPL-2.0 for the
+Linux kernel and GPL-2.0 with component-specific terms for QEMU. See
+vm/licenses, vm/msys2-packages.txt, vm/debian-sources.txt, the guest's
+/usr/share/doc directory, installer/vm, and docs/builds.md for details.

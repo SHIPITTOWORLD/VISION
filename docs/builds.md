@@ -2,7 +2,7 @@
 
 ## Verify a download
 
-Get the [installer or APK and SHA256SUMS.txt](https://github.com/SHIPITTOWORLD/VISION/releases/tag/v0.2.0) from this project. Compare the hash of the file you downloaded to its entry in the checksum list. A match confirms the bytes agree with the published release. Checksums alone do not authenticate the publisher.
+Get the [installer or APK and SHA256SUMS.txt](https://github.com/SHIPITTOWORLD/VISION/releases/tag/v0.3.0) from this project. Compare the hash of the file you downloaded to its entry in the checksum list. A match confirms the bytes agree with the published release. Checksums alone do not authenticate the publisher.
 
 Windows PowerShell
 
@@ -23,7 +23,7 @@ The Windows installer has no Authenticode signature. The Android package is `com
 C8:99:93:93:91:93:FD:34:1E:B8:02:D1:65:3B:DF:54:A5:52:35:74:0D:9D:BC:19:E5:75:29:5D:28:5B:D9:11
 ```
 
-Use `apksigner verify --verbose --print-certs VISION-0.2.0-arm64.apk` with Android SDK Build Tools. Android updates need a compatible signing key. Keep signing material in private offline storage, outside the repository.
+Use `apksigner verify --verbose --print-certs VISION-0.3.0-x64-arm64.apk` with Android SDK Build Tools. Android updates need a compatible signing key. Keep signing material in private offline storage, outside the repository.
 
 ## Test the desktop
 
@@ -41,31 +41,53 @@ The tests include a browser session with mocked inference, a simulated NOCA comm
 
 ## Windows installer
 
-Use a clean checkout on Windows x64 with uv, Rust stable MSVC, Visual Studio C++ Build Tools, the Windows SDK and Inno Setup 6. Run `./installer/windows/build.ps1` from PowerShell 7. It builds a wheel, installs locked dependencies into a bundled CPython distribution, compiles the launcher and packages `out/VISION-Setup-x64.exe`. Use a clean checkout for each build.
+The [Windows workflow](../.github/workflows/windows.yml) builds the guest on Linux and packages it on Windows. Running the installer requires none of these build tools.
 
-The [Windows workflow](../.github/workflows/windows.yml) runs the installer in a path containing spaces, checks UI Automation imports and the authenticated API, starts the installed tray process, verifies a second launch exits, and uninstalls.
+1. From the repository root on a Linux x86-64 Docker host, run the command below. It packages the Debian cloud kernel and builds a filesystem containing the NOCA computer controller. To test a source checkout on Linux, install QEMU system x86 and run `VISION_VM_DIR="$PWD/vm" uv run --locked vision`.
+
+   ```sh
+   docker buildx build -f installer/vm/Dockerfile --output type=local,dest=vm .
+   ```
+
+2. On Windows x64, copy the resulting `vm` folder to `payload/vm` in a clean checkout of the same revision. In an MSYS2 UCRT64 shell, install `mingw-w64-ucrt-x86_64-qemu`, `mingw-w64-ucrt-x86_64-sdl3`, `mingw-w64-ucrt-x86_64-ncurses` and `mingw-w64-ucrt-x86_64-binutils`. Run `bash installer/windows/package-qemu.sh` from the repository root.
+3. Install uv, Rust stable MSVC, Visual Studio C++ Build Tools, the Windows SDK and Inno Setup 6. Run `./installer/windows/build.ps1` from PowerShell 7. It bundles the locked Python runtime, Rust launcher and VM into `out/VISION-Setup-x64.exe`.
+
+The workflow installs to a path containing spaces, checks UI Automation imports and the authenticated API, starts the tray process and verifies a second launch exits and clicks a native Windows Forms button using Pilot. It drives the installed browser console through setup, VM boot, two approvals, input and screenshot retrieval, then uninstalls. Model replies are simulated. The VM and NOCA controller run locally on the Windows runner.
+
+Run these additional integration checks in an isolated test environment.
+
+- With a local VM bundle and QEMU, run `VISION_VM_DIR="$PWD/vm" uv run --locked pytest -q -s tests/integration/phone_vm.py`. The test sends a request through the phone HTTP API, simulates a quota failure, verifies the phone has no approval endpoint and exercises the running guest. It uses loopback and needs no Tailscale account.
+- On an unlocked Windows test desktop, run `& "$env:LOCALAPPDATA\Programs\VISION\runtime\python.exe" -I tests/integration/windows_pilot.py`. The test opens its own Windows Forms window, identifies its button using UI Automation, clicks it and reads back the new label. Leave the keyboard and mouse idle until the test finishes.
+
+### Bundled software and sources
+
+The package includes separately licensed software. The [guest assembly scripts](../installer/vm/) and [Windows packaging scripts](../installer/windows/) show which files are included. See `vm/debian-sources.txt` for Debian package names and versions, [Debian Sources](https://sources.debian.org/) and [Debian Snapshot](https://snapshot.debian.org/) for source packages, and `/usr/share/doc` inside the guest for copyright files. The exact signed cloud kernel package is recorded in `vm/kernel-source.txt`. See [Debian kernel signing](https://sources.debian.org/src/linux-signed-amd64/) and [Linux source packages](https://sources.debian.org/src/linux/). Python dependencies are listed in the guest Dockerfile and [uv.lock](../uv.lock).
+
+For QEMU and its dependencies, see `vm/msys2-packages.txt`, `vm/licenses`, the [MSYS2 packages index](https://packages.msys2.org/package/mingw-w64-ucrt-x86_64-qemu), [build recipes and patches](https://github.com/msys2/MINGW-packages/tree/master/mingw-w64-qemu) and [MSYS2 source archives](https://repo.msys2.org/mingw/sources/). Upstream [QEMU source releases](https://download.qemu.org/) are available by version.
 
 ## Android APK
 
-The [Android workflow](../.github/workflows/android.yml) uses Node 24, npm 11, JDK 21, Android SDK 37.0, Build Tools 37.0.0, NDK 27.2.12479018 and Rust's aarch64-linux-android target. Set ANDROID_HOME and NDK_HOME to your installed SDK and NDK.
+The [Android workflow](../.github/workflows/android.yml) uses Node 24, npm 11, JDK 21, Android SDK 37.0, Build Tools 37.0.0, NDK 27.2.12479018 and Rust's aarch64-linux-android and x86_64-linux-android targets. Set ANDROID_HOME and NDK_HOME to your installed SDK and NDK.
 
 ```sh
-rustup target add aarch64-linux-android
+rustup target add aarch64-linux-android x86_64-linux-android
 cd platforms/openultron/frontend
 npm ci
 npm test
 npm run build:tauri
 cd ../android
-../frontend/node_modules/.bin/tauri android build --apk --target aarch64 --ci
+../frontend/node_modules/.bin/tauri android build --apk --target aarch64 x86_64 --ci
 ```
 
 CI produces an **unsigned** APK artifact. For distribution, use a private signing environment. With Android Build Tools on PATH, align before signing, then verify.
 
 ```sh
 zipalign -P 16 -f 4 VISION-unsigned.apk aligned.apk
-apksigner sign --ks "$KEYSTORE" --ks-key-alias vision --out VISION-0.2.0-arm64.apk aligned.apk
-apksigner verify --verbose --print-certs VISION-0.2.0-arm64.apk
-zipalign -c -P 16 4 VISION-0.2.0-arm64.apk
+apksigner sign --ks "$KEYSTORE" --ks-key-alias vision --out VISION-0.3.0-x64-arm64.apk aligned.apk
+apksigner verify --verbose --print-certs VISION-0.3.0-x64-arm64.apk
+zipalign -c -P 16 4 VISION-0.3.0-x64-arm64.apk
 ```
 
-Use a separate application ID and signing key for an independently distributed fork. Publish the signed APK with a name ending in `-arm64.apk` and a stable version tag such as `v0.2.0`. The phone updater checks the release asset digest and Android enforces signature continuity.
+Use a separate application ID and signing key for an independently distributed fork. Publish the signed APK with a name ending in `-arm64.apk` and a stable version tag such as `v0.3.0`. The phone updater checks the release asset digest and Android enforces signature continuity.
+
+The release APK contains ARM64 and x86-64 native libraries. Its filename ends in `-arm64.apk` for the 0.2.0 updater. The [Android release test](../.github/workflows/android-e2e.yml) runs the signed package on Android 15. It checks provider entry with a dummy key, paid opt-out, a cold restart, the native battery command and an upgrade from the previous signed APK.
