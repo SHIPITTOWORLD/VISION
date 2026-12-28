@@ -5,38 +5,66 @@ import sys
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
+from typing import Literal
 
 import httpx
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
+from .assistant import Assistant
+from .chrome import resumes
 from .phone import Pairing
 from .providers import SERVICES, Problem, Router, Setup, Vault, build_routes
+from .quick import profiles
 from .tasks import Queue
 from .tasks import Request as Task
 from .vm import installed
 
 
-def create_app(token, home: Path, port, transport=None, vault=None):
+class Preferences(BaseModel):
+    profile: str = Field(default="", max_length=64)
+    mailbox: Literal["gmail", "outlook"] = "gmail"
+    speak: bool = True
+
+
+def create_app(token, home: Path, port, transport=None, vault=None, desktop=False):
     vault = vault or Vault()
     router = Router(httpx.AsyncClient(transport=transport, timeout=90))
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
     queue = Queue(router, home / "tasks.sqlite3")
     phone = Pairing(queue)
+    assistant = Assistant(queue) if desktop and sys.platform == "win32" else None
+    queue.assistant = assistant
+    prefs = home / "desktop.json"
+    preferences = Preferences()
+    if assistant:
+        try:
+            preferences = Preferences.model_validate_json(prefs.read_text(encoding="utf8"))
+        except (OSError, ValueError):
+            pass
+        assistant.profile = preferences.profile
+        assistant.mailbox = preferences.mailbox
+        assistant.speak = preferences.speak
     initial = vault.load()
     if initial:
         router.routes = build_routes(initial, {})
 
     @asynccontextmanager
     async def lifespan(_):
+        if assistant:
+            assistant.start()
         yield
+        if assistant:
+            await assistant.close()
         await phone.stop()
         await queue.shutdown()
         await router.client.aclose()
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app.state.assistant = assistant
     host = f"127.0.0.1:{port}"
 
     @app.middleware("http")
@@ -74,6 +102,44 @@ def create_app(token, home: Path, port, transport=None, vault=None):
     async def problem(_, exc):
         return JSONResponse({"error": str(exc)}, 400)
 
+    @app.get("/api/desktop")
+    def options():
+        return {"profiles": profiles(), "resumes": resumes(), **preferences.model_dump()}
+
+    @app.put("/api/preferences")
+    def update_preferences(form: Preferences):
+        nonlocal preferences
+        if not assistant or form.profile and form.profile not in profiles():
+            raise Problem("The selected desktop profile is unavailable.")
+        temp = prefs.with_suffix(".tmp")
+        try:
+            temp.write_text(form.model_dump_json(), encoding="utf8")
+            temp.replace(prefs)
+        except OSError:
+            raise Problem("Could not save desktop preferences.") from None
+        preferences = form
+        assistant.profile = form.profile
+        assistant.mailbox = form.mailbox
+        assistant.speak = form.speak
+        return {"ok": True}
+
+    @app.post("/api/listen")
+    async def hear():
+        if not assistant:
+            raise Problem("Start the installed Windows tray app to use native speech.")
+        try:
+            return {"text": await assistant.hear()}
+        except OSError:
+            raise Problem(
+                "Windows speech did not start. Check the microphone and speech settings."
+            ) from None
+
+    @app.post("/api/silence")
+    async def silence():
+        if assistant and assistant.speech:
+            assistant.speech.cancel()
+        return {"ok": True}
+
     @app.post("/api/phone")
     async def pair():
         return await phone.start()
@@ -99,6 +165,11 @@ def create_app(token, home: Path, port, transport=None, vault=None):
             "saved": vault.saved,
             "windows": sys.platform == "win32",
             "phone": phone.enabled,
+            "desktop": bool(assistant),
+            "hotkeys": assistant.keys if assistant else [],
+            "voice_error": assistant.error if assistant else "",
+            "listening": assistant.listening if assistant else False,
+            "speaking": bool(assistant and assistant.speech and not assistant.speech.done()),
             "vm": installed(),
             "tasks": queue.history(),
         }
@@ -124,7 +195,8 @@ def create_app(token, home: Path, port, transport=None, vault=None):
 
     @app.post("/api/tasks")
     async def submit(req: Task):
-        return {"id": queue.submit(req)}
+        uid = queue.submit(req)
+        return {"id": uid}
 
     @app.delete("/api/history")
     async def clear():
@@ -141,8 +213,8 @@ def create_app(token, home: Path, port, transport=None, vault=None):
         return {"image": queue.pictures.get(uid) or queue.final_views.get(uid)}
 
     @app.post("/api/tasks/{uid}/approve/{ticket}")
-    async def approve(uid: str, ticket: str):
-        queue.approve(uid, ticket)
+    async def approve(uid: str, ticket: str, scope: Literal["once", "task"] = "once"):
+        queue.approve(uid, ticket, scope)
         return {"ok": True}
 
     app.mount("/", StaticFiles(directory=Path(__file__).parent / "static", html=True))

@@ -1,6 +1,6 @@
 [project]
 name = "vision-computer"
-version = "0.3.0"
+version = "0.4.0"
 description = "Local task queue and approval console for browser and desktop agents"
 requires-python = ">=3.11"
 readme = "README.md"

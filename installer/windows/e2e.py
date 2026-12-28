@@ -65,27 +65,19 @@ async def exercise():
                     await page.locator("#prompt").fill("Type VISION works into the editor.")
                     await page.locator("#run").click()
                     print("VM task submitted from the console", flush=True)
-                    for expected in [
-                        "Click at (440, 300)",
-                        "Type “VISION works”",
-                        "Guest task completed",
-                    ]:
-                        await (
-                            page.get_by_text(expected, exact=False)
-                            .first.or_(page.get_by_text("Task interrupted", exact=True))
-                            .first.wait_for(timeout=325000)
-                        )
-                        if await page.get_by_text("Task interrupted", exact=True).count():
-                            raise AssertionError(
-                                (await page.locator("#detail").inner_text())[:1200]
-                            )
-                        if expected != "Guest task completed":
-                            await page.get_by_role("button", name="Approve once").click()
-                            print("Approved", expected, flush=True)
+                    assert await page.locator("#approval").input_value() == "task"
+                    outcome = page.get_by_text("Guest task completed", exact=False).first
+                    await (
+                        outcome.or_(page.get_by_text("Task interrupted", exact=True))
+                        .or_(page.get_by_text("Review the next action", exact=True))
+                        .first.wait_for(timeout=325000)
+                    )
+                    if not await outcome.is_visible():
+                        raise AssertionError((await page.locator("#detail").inner_text())[:1200])
                     await page.locator(".vm-result img[src]").wait_for()
                     assert len(frames) == 3 and frames[1] != frames[2]
                     print(
-                        "Fresh VM, screenshots, two approvals, input, final frame and teardown passed.",
+                        "Fresh VM, screenshots, no repeated approvals, input, final frame and teardown passed.",
                         flush=True,
                     )
                 finally:

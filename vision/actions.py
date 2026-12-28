@@ -1,7 +1,7 @@
 """One OpenUltron command becomes one validated NOCA action, or a final answer."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .engines.noca.interaction_models import Click, Hotkey, KeyPress, TypeText
 from .engines.openultron.pilot import parse
@@ -42,6 +42,10 @@ class Observation:
     width: int = 0
     height: int = 0
     windows: bool = False
+    roles: list[tuple[str, str]] = field(default_factory=list)
+    url: str = ""
+    editable: bool = False
+    focus_label: str = ""
 
     def instructions(self):
         click = (

@@ -107,7 +107,7 @@ def run(apk):
     time.sleep(35)  # allow WebView and the default launcher to finish first boot
     print(adb("install", "-r", apk))
     package = shell("dumpsys", "package", PACKAGE)
-    assert "versionName=0.3.0" in package and "PilotService" in package
+    assert "versionName=0.4.0" in package and "PilotService" in package
     launch()
     capture("onboarding")
     find("AI key")
@@ -136,10 +136,10 @@ def run(apk):
     print(adb("install", "previous.apk"))
     print(adb("install", "-r", apk))
     launch()
-    assert "versionName=0.3.0" in shell("dumpsys", "package", PACKAGE)
+    assert "versionName=0.4.0" in shell("dumpsys", "package", PACKAGE)
     find("AI key", tap=False)
     capture("upgrade")
-    print("Upgrade from signed 0.2.0 passed.", flush=True)
+    print("Upgrade from signed 0.3.0 passed.", flush=True)
 
 
 if __name__ == "__main__":

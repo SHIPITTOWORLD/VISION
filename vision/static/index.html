@@ -39,7 +39,7 @@
         <div id="routes"></div>
       </section>
       <div class="version">
-        VISION &nbsp; / &nbsp; 0.3.0
+        VISION &nbsp; / &nbsp; 0.4.0
         <a
           href="https://github.com/SHIPITTOWORLD/VISION"
           target="_blank"
@@ -62,6 +62,7 @@
           ><span id="location">New task</span>
         </div>
         <div class="flex">
+          <button class="outline" id="mute" hidden>Stop speech</button>
           <span class="pill" id="connection"><i></i>Local session</span>
           <button
             id="pair"
@@ -79,8 +80,10 @@
       <section id="composer">
         <div class="hero">
           <svg id="orb" viewBox="-180 -75 360 150" aria-hidden="true"></svg>
-          <h1>What should I work on?</h1>
-          <p>Choose a workspace and describe the result you need.</p>
+          <h1>What can I do for you?</h1>
+          <p id="voiceStatus" aria-live="polite">
+            Type a command or use the microphone.
+          </p>
         </div>
         <form id="create">
           <div id="modes" role="group" aria-label="Workspace"></div>
@@ -107,6 +110,67 @@
             placeholder="Describe a task…"
             aria-label="Task"
           ></textarea>
+          <details id="application" hidden>
+            <summary>Prepare a Greenhouse application</summary>
+            <p>
+              Fill empty fields in the open Chrome profile. Only enter details
+              you want the site to receive. Review the form yourself before
+              submitting.
+            </p>
+            <div id="fields">
+              <input
+                id="given"
+                placeholder="First name"
+                maxlength="90"
+                aria-label="First name"
+              />
+              <input
+                id="family"
+                placeholder="Last name"
+                maxlength="90"
+                aria-label="Last name"
+              />
+              <input
+                id="email"
+                placeholder="Email"
+                type="email"
+                maxlength="180"
+                aria-label="Email"
+              />
+              <input
+                id="telephone"
+                placeholder="Phone"
+                maxlength="40"
+                aria-label="Phone"
+              />
+              <input
+                id="linkedin"
+                placeholder="LinkedIn profile"
+                maxlength="180"
+                aria-label="LinkedIn profile"
+              />
+              <select id="resume" aria-label="Select a résumé in Downloads">
+                <option value="">No attachment</option>
+              </select>
+            </div>
+            <p id="resumeNote">Select a résumé from Downloads to attach it. The site may receive your file before you submit. Leave “No attachment” selected to skip it.</p>
+          </details>
+          <div id="options">
+            <select id="profile" aria-label="Chrome profile" hidden>
+              <option value="">System browser</option>
+            </select>
+            <select id="mailbox" aria-label="Email service">
+              <option value="gmail">Gmail</option>
+              <option value="outlook">Outlook</option>
+            </select>
+            <select id="approval" aria-label="Action review">
+              <option value="task">Approve task</option>
+              <option value="step">Review each step</option>
+            </select>
+            <label id="speakLabel"
+              ><input type="checkbox" id="speak" />Speak replies</label
+            >
+          </div>
           <div class="row tools">
             <div class="flex">
               <button
@@ -114,8 +178,8 @@
                 id="dictate"
                 class="icon"
                 data-icon="mic"
-                title="Dictate using your browser's speech service"
-                aria-label="Dictate task"
+                title="Listen once and run the command"
+                aria-label="Speak a command"
               ></button>
               <select id="paid" aria-label="Metered provider request limit">
                 <option value="0">Unmetered only</option>
@@ -130,9 +194,10 @@
           </div>
         </form>
         <div id="hint"></div>
+        <div id="hotkeys" hidden></div>
         <div class="examples">
-          <button data-example="ask">
-            <span data-icon="chat"></span>Plan a project<span
+          <button data-example="mail">
+            <span data-icon="mail"></span>Open my email<span
               data-icon="corner"
             ></span>
           </button>
@@ -141,8 +206,8 @@
               data-icon="corner"
             ></span>
           </button>
-          <button data-example="watch">
-            <span data-icon="clock"></span>Watch for changes<span
+          <button data-example="files">
+            <span data-icon="windows"></span>Open Downloads<span
               data-icon="corner"
             ></span>
           </button>

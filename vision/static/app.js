@@ -12,6 +12,8 @@ const svg = (tag, attrs) => {
   return node;
 };
 const paths = {
+  mail: "M3 5h18v14H3z M3 6l9 7 9-7",
+  bolt: "M14 2 4 14h7l-1 8 10-12h-7z",
   add: "M12 5v14M5 12h14",
   close: "m6 6 12 12M6 18 18 6",
   trash: "M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7",
@@ -87,13 +89,19 @@ if (hash) {
 }
 const token = sessionStorage.getItem("vision");
 let state,
-  mode = "ask",
+  mode = "auto",
   selected = null,
   timer,
   loading = 0,
   snapshot = "",
   previousTicket;
 const modes = {
+  auto: [
+    "Auto",
+    "bolt",
+    "",
+    "Open email, folders and links locally. Other commands use your selected providers.",
+  ],
   ask: [
     "Ask",
     "chat",
@@ -104,19 +112,19 @@ const modes = {
     "Browser",
     "globe",
     "Public page · https://…",
-    "Opens a fresh Chromium session. Page text goes to providers. Approve each input.",
+    "Use the system setting for an isolated browser. A named Chrome profile opens links in your signed-in window.",
   ],
   windows: [
     "Windows",
     "windows",
     "Desktop or one window title · Calculator",
-    "Desktop shares window titles and selected app text. Enter one window title to restrict access. Approve each input.",
+    "Desktop shares window titles and selected app text. Enter one window title to restrict access.",
   ],
   vm: [
     "NOCA VM",
     "remote",
     "",
-    "Start a fresh offline Linux desktop. Screenshots go to eligible models. Approve each input. Files disappear when the task ends.",
+    "Start a fresh offline Linux desktop. Screenshots go to eligible models. Files disappear when the task ends.",
   ],
   noca: [
     "External VM",
@@ -132,6 +140,8 @@ const modes = {
   ],
 };
 const samples = {
+  mail: ["", "Open my email"],
+  files: ["", "Open Downloads"],
   ask: [
     "",
     "Turn a weekend open-source launch into a five-step checklist with a clear owner for each step.",
@@ -169,8 +179,19 @@ function setMode(next) {
   mode = next;
   for (const b of $("modes").children)
     b.setAttribute("aria-pressed", b.dataset.mode === mode);
-  $("targetRow").hidden = mode === "ask" || mode === "vm";
-  $("target").required = mode !== "ask" && mode !== "vm";
+  $("targetRow").hidden = ["auto", "ask", "vm"].includes(mode);
+  $("profile").hidden =
+    !desktopOptions?.profiles ||
+    !Object.keys(desktopOptions.profiles).length ||
+    !["auto", "browser", "windows"].includes(mode);
+  $("mailbox").hidden = !["auto", "windows"].includes(mode);
+  $("approval").hidden = ["watch", "ask", "noca"].includes(mode);
+  $("prompt").placeholder =
+    mode === "auto"
+      ? "Try “Open my unread emails” or paste a link…"
+      : "Describe a task…";
+  application();
+  $("target").required = !$("targetRow").hidden;
   $("target").placeholder = modes[mode][2];
   $("target").value = mode === "windows" ? "Desktop" : "";
   $("setupVM").hidden = mode !== "noca";
@@ -178,7 +199,7 @@ function setMode(next) {
   $("hint").textContent =
     mode === "vm" && state && !state.vm
       ? "Use the full Windows installer for the bundled desktop. Choose External VM to use an existing NOCA sandbox."
-      : modes[mode][3];
+      : modes[mode][3] + reviewHint();
   $("paid").value = "0";
   $("paid").disabled =
     mode === "watch" || !state?.providers.some((p) => p.metered);
@@ -210,7 +231,7 @@ document.querySelectorAll("[data-example]").forEach(
   (b) =>
     (b.onclick = () => {
       const id = b.dataset.example;
-      setMode(id);
+      setMode(id === "mail" || id === "files" ? "auto" : id);
       [$("target").value, $("prompt").value] = samples[id];
       $("prompt").focus();
     }),
@@ -231,7 +252,7 @@ function select(id) {
 }
 $("new").onclick = () => {
   select(null);
-  setMode("ask");
+  setMode("auto");
   $("prompt").value = "";
   $("prompt").focus();
 };
@@ -242,8 +263,9 @@ $("create").onsubmit = async (e) => {
     return;
   }
   if (
-    !$("paid").value ||
-    ($("paid").value === "0" && state.providers.every((p) => p.metered))
+    !["auto", "windows", "browser"].includes(mode) &&
+    (!$("paid").value ||
+      ($("paid").value === "0" && state.providers.every((p) => p.metered)))
   ) {
     notice(
       "Only metered providers are connected. Choose a paid request limit or add a free-tier account.",
@@ -252,7 +274,24 @@ $("create").onsubmit = async (e) => {
   }
   $("run").disabled = true;
   try {
+    const speak = $("speak").checked;
     const task = await api("tasks", "POST", {
+      approval: $("approval").value,
+      profile: $("profile").hidden ? "" : $("profile").value,
+      mailbox: $("mailbox").value,
+      speak,
+      ...(!$("application").hidden && $("application").open
+        ? {
+            contact: {
+              first: $("given").value,
+              last: $("family").value,
+              email: $("email").value,
+              phone: $("telephone").value,
+              linkedin: $("linkedin").value,
+            },
+            resume: $("resume").value,
+          }
+        : {}),
       prompt: $("prompt").value,
       mode,
       target: $("target").value,
@@ -260,8 +299,19 @@ $("create").onsubmit = async (e) => {
       interval: Number($("frequency").value),
     });
     selected = task.id;
+    if (speak && !state.desktop) waitingSpeech.add(task.id);
+    for (const key of [
+      "given",
+      "family",
+      "email",
+      "telephone",
+      "linkedin",
+      "resume",
+    ])
+      $(key).value = "";
+    $("application").open = false;
     $("prompt").value = "";
-    setMode("ask");
+    setMode("auto");
     await refresh();
   } catch (err) {
     notice(err.message);
@@ -273,36 +323,124 @@ $("prompt").onkeydown = (e) => {
   if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !$("run").disabled)
     $("create").requestSubmit();
 };
+let desktopOptions;
+const waitingSpeech = new Set();
+function reviewHint() {
+  if (["ask", "noca", "watch"].includes(mode)) return "";
+  if ($("approval").value === "step") return " Review each input.";
+  if (mode === "vm") return " Run approves this disposable desktop task.";
+  return " Run approves routine steps. VISION pauses for sensitive or unclear actions.";
+}
+$("approval").onchange = () => {
+  $("hint").textContent = modes[mode][3] + reviewHint();
+};
+function application() {
+  const show =
+    state?.windows &&
+    ["browser", "auto", "windows"].includes(mode) &&
+    /greenhouse\.io/i.test($("prompt").value + " " + $("target").value);
+  $("application").hidden = !show;
+  for (const input of $("fields").children) input.disabled = !show;
+}
+$("prompt").addEventListener("input", application);
+$("target").addEventListener("input", application);
+async function initializeDesktop() {
+  desktopOptions = await api("desktop");
+  for (const [key, name] of Object.entries(desktopOptions.profiles))
+    $("profile").add(new Option("Chrome · " + name + " (" + key + ")", key));
+  for (const item of desktopOptions.resumes)
+    $("resume").add(new Option(item, item));
+  if (
+    desktopOptions.profile &&
+    !Object.hasOwn(desktopOptions.profiles, desktopOptions.profile)
+  ) {
+    $("profile").add(new Option("Unavailable profile", desktopOptions.profile));
+    notice(
+      "Your saved Chrome profile is unavailable. Select a different profile.",
+    );
+  }
+  $("profile").value = desktopOptions.profile || "";
+  $("mailbox").value = desktopOptions.mailbox || "gmail";
+  $("profile").hidden =
+    !Object.keys(desktopOptions.profiles).length ||
+    !["windows", "auto", "browser"].includes(mode);
+  $("speak").checked = state.desktop && desktopOptions.speak;
+  $("speakLabel").hidden = !state.desktop && !window.speechSynthesis;
+  $("dictate").hidden = !state.desktop && !SpeechRecognition;
+  $("dictate").title = state.desktop
+    ? "Listen once with Windows and run the command"
+    : "Listen once and run. Your browser may process audio online.";
+  if (state.desktop) {
+    $("voiceStatus").textContent =
+      "Speak or type a command. VISION can answer out loud.";
+  }
+}
+for (const key of ["profile", "mailbox", "speak"])
+  $(key).onchange = async () => {
+    if (state.desktop)
+      try {
+        await api("preferences", "PUT", {
+          profile: $("profile").value,
+          mailbox: $("mailbox").value,
+          speak: $("speak").checked,
+        });
+      } catch (e) {
+        notice(e.message);
+      }
+  };
 const SpeechRecognition =
   window.SpeechRecognition || window.webkitSpeechRecognition;
-$("dictate").hidden = !SpeechRecognition;
-if (SpeechRecognition) {
-  const recognition = new SpeechRecognition();
-  recognition.lang = navigator.language;
-  recognition.onstart = () => $("dictate").classList.add("active");
-  recognition.onend = () => $("dictate").classList.remove("active");
-  recognition.onresult = (e) => {
-    $("prompt").value +=
-      ($("prompt").value ? " " : "") + e.results[0][0].transcript;
-  };
-  recognition.onerror = () =>
-    notice(
-      "Dictation unavailable. Check your browser's microphone and speech settings.",
-    );
-  $("dictate").onclick = () => {
-    if ($("dictate").classList.contains("active")) {
-      recognition.stop();
-      return;
-    }
-    if (
-      confirm(
-        "Your browser's speech service may process audio online. Start dictation?",
-      )
-    )
-      recognition.start();
-  };
+function recognized(text) {
+  if (!text) return;
+  const empty = !$("prompt").value.trim();
+  $("prompt").value += (empty ? "" : " ") + text;
+  application();
+  if (empty && mode === "auto") {
+    $("speak").checked = true;
+    $("create").requestSubmit();
+  }
 }
-
+$("mute").onclick = async () => {
+  window.speechSynthesis?.cancel();
+  if (state.desktop) await api("silence", "POST");
+  $("mute").hidden = true;
+};
+$("dictate").onclick = async () => {
+  if ($("dictate").classList.contains("active")) return;
+  $("dictate").classList.add("active");
+  const original = $("voiceStatus").textContent;
+  $("voiceStatus").textContent = state.desktop
+    ? "Listening… Say one command after the tone."
+    : "Listening… Your browser may process audio online.";
+  const finish = () => {
+    $("dictate").classList.remove("active");
+    $("voiceStatus").textContent = original;
+  };
+  if (state.desktop) {
+    try {
+      const r = await api("listen", "POST");
+      recognized(r.text);
+    } catch (e) {
+      notice(e.message);
+    } finally {
+      finish();
+    }
+    return;
+  }
+  const rec = new SpeechRecognition();
+  rec.lang = navigator.language;
+  rec.onresult = (e) => recognized(e.results[0][0].transcript);
+  rec.onerror = () =>
+    notice(
+      "Speech unavailable. Check microphone access or use the Windows shortcut.",
+    );
+  rec.onend = finish;
+  try {
+    rec.start();
+  } catch {
+    finish();
+  }
+};
 function openSettings() {
   if (!state) return;
   sidebar(false);
@@ -520,12 +658,37 @@ function renderDetail(job) {
     top.append(
       button("outline", "Use prompt", () => {
         select(null);
-        setMode(job.mode);
-        $("prompt").value = job.prompt;
-        $("target").value = job.target;
+        setMode(
+          job.mode === "auto" &&
+            job.original_link &&
+            !job.prompt.includes("https://")
+            ? "browser"
+            : job.mode,
+        );
+        $("prompt").value =
+          job.original_link && job.target && job.prompt.includes(job.target)
+            ? job.prompt.replace(job.target, job.original_link)
+            : job.prompt;
+        $("target").value = job.original_link || job.target;
+        if (job.profile) $("profile").value = job.profile;
+        application();
       }),
     );
-  detail.replaceChildren(top, el("h1", "", job.prompt));
+  detail.replaceChildren(
+    top,
+    el(
+      "h1",
+      "",
+      job.prompt.length > 180 ? job.prompt.slice(0, 170) + "…" : job.prompt,
+    ),
+  );
+  if (job.prompt.length > 180) {
+    const more = el("details", "full-command");
+    more.append(el("summary", "", "Full command"), el("p", "", job.prompt));
+    detail.append(more);
+  }
+  if (!finished(job) && !job.approval)
+    detail.append(el("p", "progress", job.events.at(-1).text));
   if (job.target) detail.append(el("div", "target", job.target));
   if (job.wake)
     detail.append(el("p", "", "Scheduled in " + countdown(job.wake)));
@@ -552,6 +715,25 @@ function renderDetail(job) {
           .catch(() => notice("Could not load the desktop image."));
     }
     const controls = el("div", "flex");
+    if (
+      job.approval_mode !== "task" &&
+      ["vm", "browser", "windows"].includes(job.mode)
+    ) {
+      controls.append(
+        button("primary", "Approve task", () =>
+          action("approve/" + ticket + "?scope=task"),
+        ),
+      );
+      box.append(
+        el(
+          "p",
+          "",
+          job.mode === "vm"
+            ? "Approve task runs the remaining steps on this temporary desktop."
+            : "Approve task allows this input and routine steps for this task. Sensitive actions still pause.",
+        ),
+      );
+    }
     controls.append(
       button("primary", "Approve once", () => action("approve/" + ticket)),
       button("outline", "Reject & stop", () => action("stop")),
@@ -690,6 +872,33 @@ function render() {
   ]);
   if (sig === snapshot) return;
   snapshot = sig;
+  if (!desktopOptions) initializeDesktop().catch((e) => notice(e.message));
+  $("mute").hidden = !state.speaking && !window.speechSynthesis?.speaking;
+  $("hotkeys").hidden = !state.desktop;
+  $("hotkeys").textContent =
+    state.voice_error ||
+    [
+      ["palette", "Ctrl + Alt + Space  ·  Command"],
+      ["listen", "Ctrl + Alt + V  ·  Talk"],
+      ["stop", "Ctrl + Alt + X  ·  Stop"],
+    ]
+      .filter(([k]) => state.hotkeys.includes(k))
+      .map(([, text]) => text)
+      .join("     ");
+  for (const item of state.tasks)
+    if (waitingSpeech.has(item.id) && finished(item)) {
+      waitingSpeech.delete(item.id);
+      if (item.result && window.speechSynthesis) {
+        const utterance = new SpeechSynthesisUtterance(
+          item.result.slice(0, 520),
+        );
+        $("mute").hidden = false;
+        utterance.onend = () => {
+          $("mute").hidden = true;
+        };
+        window.speechSynthesis.speak(utterance);
+      }
+    }
   $("pairLabel").textContent = state.phone ? "Pairing active" : "Android";
   $("pair").classList.toggle("connected", state.phone);
   $("history").replaceChildren();
@@ -764,13 +973,14 @@ async function refresh() {
     );
   }
 }
-setMode("ask");
+setMode("auto");
 refresh();
 setInterval(() => {
   if (
     state &&
     !$("setup").open &&
-    (state.phone ||
+    (state.desktop ||
+      state.phone ||
       state.tasks.some((t) => !finished(t)) ||
       state.providers.some((p) => p.until > Date.now() / 1000))
   )

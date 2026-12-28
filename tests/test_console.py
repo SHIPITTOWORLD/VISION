@@ -95,6 +95,7 @@ async def test_console(tmp_path, monkeypatch):
                 await page.locator("#prompt").fill(
                     "Open the release notes and find the current version."
                 )
+                await page.locator("#approval").select_option("step")
                 await page.locator("#run").click()
                 approve = page.get_by_role("button", name="Approve once")
                 await expect(approve).to_be_visible(timeout=35000)

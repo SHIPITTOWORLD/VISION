@@ -8,6 +8,7 @@ import sys
 from urllib.parse import urlsplit
 
 from playwright.async_api import Error, async_playwright
+from playwright.async_api import TimeoutError as BrowserTimeout
 
 from .actions import KEYS, Click, KeyPress, Observation
 from .engines.openultron.browser import _browser_binary
@@ -23,7 +24,40 @@ LABEL = """e => {
 }"""
 SENSITIVE = """e => !e || /password|one-time-code|cc-|credit.?card|passcode|cvv|\\bpin\\b|\\botp\\b/i
 .test([e.type,e.autocomplete,e.name,e.id,e.placeholder,e.getAttribute('aria-label')].join(' '))"""
-STALE = "The target changed before approval. Start a new task after checking the page."
+STALE = "The page changed before input. Refresh the controls before acting."
+
+
+class NotDispatched(Problem):
+    """A preflight failed. The model can inspect the page again without duplicating input."""
+
+
+# One browser-side pass captures both labels and the *same* DOM node references.
+# Clicking still validates the original handle immediately before dispatch.
+CAPTURE = (
+    """() => {
+  const sensitive = """
+    + SENSITIVE
+    + """;
+  const label = """
+    + LABEL
+    + """;
+  const controls = [], labels = [], roles = [];
+  for (const e of document.querySelectorAll(`{{selector}}`)) {
+    if (e.matches(':disabled,[aria-disabled=true],input[type=file],input[type=hidden]') ||
+        sensitive(e) || !e.getClientRects().length || getComputedStyle(e).visibility !== 'visible') continue;
+    controls.push(e); labels.push(label(e));
+    const kind = e.localName==='a' ? 'a' : e.localName==='button' && !e.form ? 'button' : (e.type || e.getAttribute('role') || e.localName);
+    roles.push([kind,e.href || '']);
+    if (controls.length>=120) break;
+  }
+  const f=document.activeElement;
+  return { controls, focused:f, data: {labels, roles, url:location.href,
+    title:document.title, text:document.body?.innerText.slice(0,10000)||'',
+    editable: !!f && !sensitive(f) && f.matches('textarea,input[type=text],input:not([type]),input[type=email],input[type=url],input[type=tel],input[type=search]'),
+    focus: !f || f===document.body || sensitive(f) ? '' : label(f)
+  }};
+}""".replace("{{selector}}", SELECTOR)
+)
 
 
 async def public_origin(url):
@@ -67,6 +101,7 @@ class Browser:
     def __init__(self, target):
         self.target = target
         self.engine = self.browser = None
+        self.bundle = None
 
     async def start(self):
         self.origin = await public_origin(self.target)
@@ -82,7 +117,7 @@ class Browser:
                 "Chromium could not start. Run uv run playwright install chromium and check sandbox support."
             ) from None
         context = await self.browser.new_context(accept_downloads=False, service_workers="block")
-        context.set_default_timeout(6000)
+        context.set_default_timeout(8500)
         self.page = await context.new_page()
         await context.route("**/*", self._route)
         await context.route_web_socket("**/*", lambda ws: ws.close())
@@ -107,39 +142,76 @@ class Browser:
             await route.continue_()
 
     async def observe(self):
-        await asyncio.sleep(0.45)
-        if await public_origin(self.page.url) != self.origin:
-            raise Problem("The page left the selected site.")
-        self.url = self.page.url
-        self.focused = await self.page.evaluate_handle("document.activeElement")
-        refs = await self.page.query_selector_all(SELECTOR)
-        self.controls = []
-        labels = []
-        for ref in refs[:250]:
-            if not await ref.is_visible() or not await ref.is_enabled():
-                continue
-            if await ref.evaluate(SENSITIVE):
-                continue
-            label = await ref.evaluate(LABEL)
-            self.controls.append(ref)
-            labels.append(label)
-            if len(labels) == 90:
-                break
-        text = await self.page.locator("body").inner_text()
-        return Observation(f"{await self.page.title()} · {self.url}\n{text[:10000]}", labels)
+        for _ in range(3):
+            try:
+                await self.page.wait_for_load_state("domcontentloaded", timeout=5000)
+                await self.page.locator("body").wait_for(state="attached", timeout=5000)
+                if await public_origin(self.page.url) != self.origin:
+                    raise Problem("The page left the selected site.")
+                if self.bundle:
+                    await self.bundle.dispose()
+                self.bundle = await self.page.evaluate_handle(CAPTURE)
+                data = await self.bundle.evaluate("o=>o.data")
+                if (
+                    urlsplit(data["url"]).hostname != self.origin
+                    or urlsplit(data["url"]).scheme != "https"
+                ):
+                    raise Problem("The page left the selected site.")
+                self.url = data["url"]
+                return Observation(
+                    f"{data['title']} · {self.url}\n{data['text']}",
+                    data["labels"],
+                    roles=data["roles"],
+                    url=self.url,
+                    editable=data["editable"],
+                    focus_label=data["focus"],
+                )
+            except Error:
+                await asyncio.sleep(0.25)
+        raise Problem(
+            "The page kept navigating or had no readable content. Check its address and sign-in requirements."
+        )
 
     async def execute(self, action, observed):
+        try:
+            await self._execute(action, observed)
+            await asyncio.sleep(0.18)
+        except BrowserTimeout:
+            raise Problem(
+                "The page did not respond after input. Check the result before trying again. VISION did not repeat it."
+            ) from None
+        except Error:
+            raise Problem(
+                "The page changed during input. Check what happened before retrying."
+            ) from None
+
+    async def _execute(self, action, observed):
         if self.page.url != self.url:
-            raise Problem(STALE)
+            raise NotDispatched(STALE)
         if isinstance(action, Click):
             i = int(action.target.ref[2:]) - 1
-            el = self.controls[i]
+            el = (await self.bundle.evaluate_handle("(o,i)=>o.controls[i]", i)).as_element()
+            if not el or not await el.evaluate("e=>e.isConnected"):
+                raise NotDispatched(STALE)
             if await el.evaluate(LABEL) != observed.labels[i] or await el.evaluate(SENSITIVE):
-                raise Problem(STALE)
+                raise NotDispatched(STALE)
+            try:
+                await el.click(trial=True, timeout=2600)
+            except Error:
+                raise NotDispatched(
+                    f"Control #{i + 1} was blocked or moved. Look for a dialog or another route."
+                ) from None
+            if (
+                self.page.url != self.url
+                or await el.evaluate(LABEL) != observed.labels[i]
+                or await el.evaluate(SENSITIVE)
+            ):
+                raise NotDispatched(STALE)
             await el.click()
             return
+        self.focused = await self.bundle.get_property("focused")
         if not await self.focused.evaluate("e => e === document.activeElement"):
-            raise Problem(STALE)
+            raise NotDispatched(STALE)
         if await self.focused.evaluate(SENSITIVE):
             raise Problem("Input blocked in a sensitive field.")
         if isinstance(action, KeyPress):

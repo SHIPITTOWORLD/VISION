@@ -103,6 +103,10 @@ jobs:
           }
           & "$app\runtime\python.exe" -I tests/integration/windows_pilot.py
           if ($LASTEXITCODE) { throw 'Windows Pilot test failed' }
+          & "$app\runtime\python.exe" -I tests/integration/chrome_live.py
+          if ($LASTEXITCODE) { throw 'Windows Chrome test failed' }
+          & "$app\runtime\python.exe" -I tests/integration/voice.py
+          if ($LASTEXITCODE) { throw 'Windows speech test failed' }
           $env:VISION_HOME = "$env:RUNNER_TEMP\vision-e2e"
           $env:VISION_E2E_OUT = (New-Item -Type Directory -Path "$env:RUNNER_TEMP\vm-screens" -Force).FullName
           & "$app\runtime\python.exe" -I installer/windows/e2e.py

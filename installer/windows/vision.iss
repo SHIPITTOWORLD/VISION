@@ -1,7 +1,7 @@
 [Setup]
 AppId={{FBAABF06-A7A6-4DB8-A872-514DCE4CC30C}
 AppName=VISION
-AppVersion=0.3.0
+AppVersion=0.4.0
 AppPublisher=SHIPITTOWORLD
 AppPublisherURL=https://github.com/SHIPITTOWORLD/VISION
 DefaultDirName={localappdata}\Programs\VISION

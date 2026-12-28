@@ -48,7 +48,7 @@ def main():
             parser.error("Local port in use. Close any other copy of VISION first.")
         port = sock.getsockname()[1]
         home = Path(os.environ.get("VISION_HOME", Path.home() / ".vision"))
-        app = create_app(token, home, port)
+        app = create_app(token, home, port, desktop=args.desktop)
         link = f"http://127.0.0.1:{port}/#{token}"
         print(
             f"VISION · Private launch link (keep it to yourself)\n{link}\nCtrl+C to stop.",

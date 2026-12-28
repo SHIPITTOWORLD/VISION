@@ -27,12 +27,21 @@ def serve(server, sock, link):
             if kernel.WaitForSingleObject(handle, 500) == 0:
                 show()
 
+    def command(mode):
+        def launch():
+            server.config.app.state.assistant.schedule(mode)
+
+        return launch
+
     icon = pystray.Icon(
         "VISION",
         Image.open(Path(__file__).parent / "static" / "vision.ico"),
         "VISION",
         menu=pystray.Menu(
-            pystray.MenuItem("Open VISION", show, default=True),
+            pystray.MenuItem("Quick command", command("palette"), default=True),
+            pystray.MenuItem("Listen once", command("listen")),
+            pystray.MenuItem("Stop all tasks", command("stop")),
+            pystray.MenuItem("Open workspace", show),
             pystray.MenuItem("Quit VISION", quit_app),
         ),
     )
