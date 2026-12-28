@@ -10,7 +10,7 @@ import { isBargeIn, isPastEcho, shouldBargeIn, STOP_WORDS } from '../lib/echo';
 import { afterReply, backoff, BANNER, isDown, type Refusal } from '../lib/refusal';
 import { checkNoAudio, checkOwnerPcm, ignoredNote, isIgnoredNote, isOwnerBlob, type Verdict } from '../lib/voiceCheck';
 import { monthStats } from '../lib/supportStats';
-import { shouldAutoStartMic, transcriptStandbyHint } from '../lib/handsFree';
+import { wakeCommand, shouldAutoStartMic, transcriptStandbyHint } from '../lib/handsFree';
 import { useSupporter } from '../lib/early';
 import { checkKey, saveKey } from '../lib/license';
 import { NeuralOrb } from '../lib/neuralOrb';
@@ -599,6 +599,7 @@ export function UltronPage() {
 
   const ctxRef = useRef<AudioContext | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const earGeneration = useRef(0);
   const phoneEarsRef = useRef(false); // Android: mic on (the phone's own recognizer)
   const resumeRef = useRef<() => void>(() => {});
   const micAnalyserRef = useRef<AnalyserNode | null>(null);
@@ -915,18 +916,26 @@ export function UltronPage() {
       // Android: the phone's recognizer, one sentence at a time, while the mic is on.
       if (!phoneEarsRef.current) return go('idle');
       go('listening');
+      const turn = ++earGeneration.current;
       void listenOnce(settingsRef.current.lang).then(
         (said) => {
-          if (!phoneEarsRef.current || phaseRef.current !== 'listening') return;
-          if (!said) return resumeRef.current();
+          if (turn !== earGeneration.current || !phoneEarsRef.current || phaseRef.current !== 'listening') return;
+          if (!said) {
+            window.setTimeout(() => {
+              if (turn === earGeneration.current && phoneEarsRef.current && phaseRef.current === 'listening') resumeRef.current();
+            }, 300);
+            return;
+          }
           // The phone's recognizer gives no audio to check: refused while a yes is pending (#81).
           void checkNoAudio().then((v) => {
+            if (turn !== earGeneration.current || !phoneEarsRef.current) return;
             if (v.owner) return heardRef.current(said);
             setLog((l) => [...l, { role: 'system', text: ignoredNote(said, v) }]);
             resumeRef.current();
           });
         },
         (e) => {
+          if (turn !== earGeneration.current) return;
           phoneEarsRef.current = false;
           go('idle');
           setLog((l) => [...l, { role: 'system', text: `Microphone: ${(e as Error)?.message ?? e}` }]);
@@ -1382,7 +1391,21 @@ export function UltronPage() {
   const handleHeard = useCallback(
     async (raw: string) => {
       let said = raw.trim();
-      console.info('[ultron] heard:', JSON.stringify(said));
+      if (settingsRef.current.wakeWord) {
+        const awake = Date.now() < awakeRef.current;
+        const command = wakeCommand(said, awake);
+        if (command === null) return resume();
+        if (!awake) orbBeat('wakeAt');
+        awakeRef.current = Date.now() + FOLLOW_UP_MS;
+        setAwakeUntil(awakeRef.current);
+        if (!command) return resume();
+        said = command;
+      }
+      if (/^go to sleep[.!?]*$/i.test(said)) {
+        awakeRef.current = 0;
+        setAwakeUntil(0);
+        return resume();
+      }
       // Always listening: speaking over VISION interrupts it (echo of its own
       // voice was already filtered out by the recognizer).
       if (phaseRef.current === 'thinking' || phaseRef.current === 'speaking') {
@@ -1399,16 +1422,6 @@ export function UltronPage() {
       };
       // Whisper hallucinates short filler on near-silence; ignore it.
       if (said.length < 2 || /^(thank you\.?|you\.?|bye\.?|\.+)$/i.test(said)) return ignore('sounded like noise');
-      if (settingsRef.current.wakeWord) {
-        // ponytail: fuzzy list of how speech-to-text tends to mishear "VISION".
-        const WAKE = /\b(vision|ultron|ultrons|ultran|altron|alltron|all tron|ul tron|ultra on)\b/i;
-        // Only the first question needs the wake word; follow-ups within
-        // FOLLOW_UP_MS of VISION finishing a reply are heard directly.
-        const awake = Date.now() < awakeRef.current;
-        if (!awake && !WAKE.test(said)) return ignore('no “VISION” wake word — turn it off in Settings to talk freely');
-        if (!awake) orbBeat('wakeAt');
-        said = said.replace(new RegExp(`^.*?${WAKE.source}[,.!?]?\\s*`, 'i'), '') || 'Yes?';
-      }
       await respond(said, true);
     },
     [interrupt, orbBeat, respond, resume],
@@ -1489,6 +1502,11 @@ export function UltronPage() {
   }, [orbBeat, resume, say]);
 
   const stopMic = useCallback(() => {
+    if (phoneEarsRef.current) {
+      phoneEarsRef.current = false;
+      ++earGeneration.current;
+      stopNative();
+    }
     void stopRecorder();
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
@@ -1515,7 +1533,11 @@ export function UltronPage() {
       resume();
     } else if (onPhone()) {
       phoneEarsRef.current = !phoneEarsRef.current;
-      if (!phoneEarsRef.current) stopNative();
+      if (!phoneEarsRef.current) {
+        ++earGeneration.current;
+        stopNative();
+        awakeRef.current = 0;
+      }
       resume();
     } else if (streamRef.current) stopMic();
     else void startMic();
@@ -1594,6 +1616,36 @@ export function UltronPage() {
   // Hands-free mode: auto-start listening once per session (and after the tour closes),
   // without overriding an explicit manual mute/stop later in the same session.
   const autoListenAttemptedRef = useRef(false);
+  const phoneAuto = useRef(false);
+  useEffect(() => {
+    if (!onPhone()) return;
+    if (!settings.autoListen) {
+      if (phoneAuto.current) stopMic();
+      phoneAuto.current = false;
+      return;
+    }
+    const sync = () => {
+      if (document.hidden || setup !== null || showSettings || scan) {
+        if (phoneAuto.current && phoneEarsRef.current) {
+          stopMic();
+          phoneAuto.current = false;
+          awakeRef.current = 0;
+          setAwakeUntil(0);
+        }
+        return;
+      }
+      if (!phoneAuto.current) {
+        phoneAuto.current = true;
+        if (!phoneEarsRef.current) {
+          phoneEarsRef.current = true;
+          if (phaseRef.current === 'idle') resumeRef.current();
+        }
+      }
+    };
+    sync();
+    document.addEventListener('visibilitychange', sync);
+    return () => document.removeEventListener('visibilitychange', sync);
+  }, [settings.autoListen, setup, showSettings, scan, stopMic]);
   const toggleHandsFree = (next: boolean) => {
     update({ autoListen: next });
     if (!next) {
@@ -1780,7 +1832,7 @@ export function UltronPage() {
     idle: 'Standby',
     listening:
       settings.wakeWord && now.getTime() >= awakeUntil
-        ? 'Listening for “VISION”'
+        ? 'Listening for “Hey Vision”'
         : settings.wakeWord
           ? `Listening · follow-up ${Math.max(0, Math.ceil((awakeUntil - now.getTime()) / 1000))}s`
           : 'Listening',

@@ -48,7 +48,7 @@ it('keeps every setting reachable', () => {
     ['other', ['API key', 'Model', 'API address']],
     ['pc', ['Standalone', 'Linked to my PC']],
     ['pc', ['Your PC answers with'], linked],
-    ['voice', ['Language you speak', 'Male', 'Female', 'Speaking speed', 'Say “VISION” to start']],
+    ['voice', ['Language you speak', 'Male', 'Female', 'Speaking speed', 'Hands-free', 'Say “Hey Vision” to start']],
     ['voice', ['Voice engine', 'Emma'], linked],
     ['talk', ['Replies', 'VISION calls you', 'Who made it']],
     ['talk', ['ADHD mode'], linked],

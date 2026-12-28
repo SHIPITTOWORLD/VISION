@@ -30,8 +30,15 @@ export function shouldAutoStartMic({
 export function transcriptStandbyHint(autoListen: boolean, wakeWord: boolean): string {
   if (autoListen) {
     return wakeWord
-      ? 'Hands-free is on — say “Ultron”, then speak. You can also press Space or type below.'
+      ? 'Hands-free is on — say “Hey Vision”, then speak. You can also press Space or type below.'
       : 'Hands-free is on — speak anytime without pressing Space. You can also type below.';
   }
   return 'Press Space, tap the core, or enable Hands-free to speak. You can also type below.';
+}
+
+/** null means ignore quietly. An empty string means wake without a question. */
+export function wakeCommand(speech: string, awake: boolean): string | null {
+  const prefix = /^(?:hey[, ]+|ok(?:ay)?[, ]+)?vision\b[,.!? ]*/i;
+  if (!prefix.test(speech)) return awake ? speech : null;
+  return speech.replace(prefix, '').trim();
 }

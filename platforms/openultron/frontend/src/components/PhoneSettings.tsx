@@ -190,7 +190,8 @@ export function PhoneSettings(p: Props) {
               <input type="range" min="0.7" max="1.5" step="0.05" value={s.rate} onChange={(e) => update({ rate: Number(e.target.value) })} />
             </label>
             <Card>
-              <Switch name="Say “VISION” to start" now="Follow-ups within 30 seconds don’t need it" on={s.wakeWord} onFlip={(on) => update({ wakeWord: on })} />
+              <Switch name="Hands-free" now="Listen on the main screen using Android speech services. Audio may go online." on={s.autoListen} onFlip={(on) => update(on ? { autoListen: true, wakeWord: true } : { autoListen: false })} />
+              <Switch name="Say “Hey Vision” to start" now="Follow-ups within 30 seconds don’t need it" on={s.wakeWord} onFlip={(on) => update({ wakeWord: on })} />
             </Card>
           </>
         )}

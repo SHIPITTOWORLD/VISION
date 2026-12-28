@@ -5,6 +5,10 @@
 export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
+  { version: '0.5.0', items: [
+    ['Hey Vision', 'Turn on Hands-free in Voice and language. Return to the main screen and say “Hey Vision” followed by your question. Your phone uses its Android speech service.'],
+    ['Follow-up questions', 'Speak again within 30 seconds of a reply. Say “go to sleep” to require the wake phrase again. Tap the orb to mute.']
+  ] },
   { version: '0.4.0', items: [
     ['Fewer interruptions', 'With VISION 0.4 on the PC, approve a virtual desktop task once to let it run through the remaining steps. Stop it from the Windows tray.'],
     ['Paired commands', 'In Settings → Your PC, enter a virtual desktop task and press Enter to send it.']
