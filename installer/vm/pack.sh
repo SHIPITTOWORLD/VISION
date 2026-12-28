@@ -2,6 +2,7 @@
 set -eu
 mkdir /out
 cp /boot/vmlinuz-*-cloud-amd64 /out/kernel
+dpkg-query -W -f='${source:Package} ${source:Version}\n' 'linux-image-*-cloud-amd64' > /out/kernel-source.txt
 cd /rootfs
 chmod -R a+rX opt/vision
 chmod 755 init opt/vision/desktop opt/vision/panel

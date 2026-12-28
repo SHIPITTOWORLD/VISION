@@ -30,7 +30,9 @@ async def serve():
             headers={"authorization": "Bearer " + token},
         ) as client,
     ):
-        emit({"ready": True})
+        args = Path("/proc/cmdline").read_text().split()
+        nonce = next((a.partition("=")[2] for a in args if a.startswith("vision.nonce=")), "")
+        emit({"ready": True, "nonce": nonce})
         while raw := await asyncio.to_thread(sys.stdin.buffer.readline, 16384):
             try:
                 request = json.loads(raw)

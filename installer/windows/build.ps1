@@ -3,6 +3,11 @@ $PSNativeCommandUseErrorActionPreference = $true
 Set-Location "$PSScriptRoot\..\.."
 $root = (Get-Location).Path
 New-Item -ItemType Directory -Force payload, out | Out-Null
+foreach ($component in 'kernel', 'desktop.zst', 'qemu-system-x86_64.exe', 'kernel-source.txt', 'debian-sources.txt', 'msys2-packages.txt') {
+    if (-not (Test-Path "payload/vm/$component")) {
+        throw "VM component missing ($component). Follow docs/builds.md before packaging."
+    }
+}
 uv python install 3.12 --no-bin
 $python = uv python find --managed-python --no-project 3.12
 $homeDir = Split-Path $python
