@@ -1,0 +1,56 @@
+# How VISION runs a task
+
+The local Python process owns the keys, queue and target adapters. The console is a set of static files served on the same loopback port. There is no hosted VISION backend.
+
+## Source components
+
+| Source at import | Included here | Integration |
+| --- | --- | --- |
+| [OpenUltron at f412cac](https://github.com/SHIPITTOWORLD/OpenUltron/tree/f412cac82da8606dc847585bc82100722e0edec4/src/ultron/server) | [Pilot, desktop, browser and local model helpers](../vision/engines/openultron/) | Extracted the command parser from `pilot_mode.py`, Windows observation, focus checks and input functions from `desktop_control.py`, browser discovery from `browser_control.py` and the Ollama request format from `ultron_brain.py`. VISION limits the command set and asks for approval on each input. |
+| [NOCA at 0807956](https://github.com/SHIPITTOWORLD/NOCA/tree/0807956d52a0da2664259973ceb5d1e9122dd00f/agent/src/noca_agent) | [Interaction models and audit helpers](../vision/engines/noca/) | Uses the original Computer Interaction v1 Pydantic models. Extracted retry statuses and redaction from `audit.py`. [The transport](../vision/remote.py) invokes the separately installed NOCA CLI. |
+
+This is a component integration. OpenUltron's Android app, wake-word service, and NOCA's VM provisioning and full research harness remain in their upstream repositories. The upstream notices cover the broader projects. VISION's own dependencies are in [pyproject.toml](../pyproject.toml) and [uv.lock](../uv.lock). The console includes the [Geist font license](../vision/static/Geist-OFL.txt).
+
+## Execution loop
+
+1. [The server](../vision/server.py) accepts a local authenticated task. [The queue](../vision/tasks.py) keeps up to 12 active tasks, limits concurrent work to four slots and serializes Windows input.
+2. Ask needs only the user's prompt. Browser and Windows read text and numbered controls. A NOCA observation includes a screenshot and the controller's state ID. A watch reopens its page for each read.
+3. [The router](../vision/providers.py) sends one complete inference request at a time. It handles provider cooldowns and checks the task's paid allowance on every attempt. No tool runs inside the retry loop.
+4. [The action adapter](../vision/actions.py) parses a single Pilot command. It translates approved command types to NOCA click, key press or text input objects. The model cannot name a shell command, pick the target, or mint an approval.
+5. The user sees the proposed input. A one-use ticket binds approval to the waiting task. The target adapter checks the selected element or dispatches to NOCA with its state ID. A timeout or ambiguous result ends that run. Inspect the target before retrying.
+6. The next model receives an updated observation and the completed actions. The console shows the final model report and event history. Verify consequential results yourself.
+
+Watch runs a separate read-only loop with the previous report as context. It excludes metered providers and never dispatches an action. Check intervals begin after the preceding report. A page load failure ends that watch.
+
+## Connect a NOCA desktop
+
+Use [NOCA's setup guide](https://github.com/SHIPITTOWORLD/NOCA/blob/0807956d52a0da2664259973ceb5d1e9122dd00f/docs/cli/README.md) to install its CLI and OpenShell, prepare an isolated VM and register the target. Verify that `noca` is on the PATH of the process launching VISION. Replace `my-registered-target` below with the registered name.
+
+```sh
+noca sandbox create --lite --name vision-lab
+noca sandbox link vision-lab my-registered-target
+noca sandbox tools vision-lab
+```
+
+Choose **NOCA Lite** and enter `vision-lab`. Leave the Lite session idle. VISION starts its own session, uses `noca task view` and sends one approved action to the computer service at `/actions`. It requests session termination during cleanup and never forces an existing session closed. If the process exits unexpectedly, inspect the session before manually terminating it.
+
+```sh
+noca task session status vision-lab
+noca task session terminate vision-lab --status interrupted
+```
+
+## Local model fallback
+
+Install [Ollama](https://ollama.com/), pull a model that fits the machine and check its exact name with `ollama list`. Enter that name under **API keys → Local fallback with Ollama**. The local adapter uses the native chat endpoint on `127.0.0.1:11434`. Check the model's capabilities before using it with screenshots. Select locally installed weights and keep the Ollama daemon under your control. A local fallback still permits the configured cloud routes to see a task.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| Only metered providers are connected | Choose a paid request allowance in the composer. It resets on the next task. |
+| Key rejected | Check project access, credits, selected model ID and key activation. Reopen provider settings and save to retry. |
+| Chromium won't start | Run `uv run --locked --no-dev playwright install chromium`. On Linux check Chromium runtime dependencies and sandbox support. |
+| A page fails to load | Use the final public HTTPS URL. Login pages, popups, cross-site navigation and some complex apps are unsupported. |
+| Windows cannot find the app | Open it first and supply a unique part of the title shown in the window. Avoid elevated windows. |
+| No unlocked keychain | Use session storage, or unlock Windows Credential Manager, macOS Keychain or Linux Secret Service before launching. |
+| Lost the browser tab | Use the private link printed in the current VISION terminal. A new launch creates a different link. |

@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>VISION · Workspace</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <aside id="sidebar">
+      <div class="wordmark"><img src="/mark.svg" alt="" />VISION</div>
+      <button id="new" class="primary">
+        <span data-icon="add"></span>New task
+      </button>
+      <div class="row label">
+        Recent tasks
+        <button
+          class="icon"
+          id="clear"
+          title="Clear task history"
+          aria-label="Clear task history"
+          data-icon="trash"
+        ></button>
+      </div>
+      <nav id="history" aria-label="Task history"></nav>
+      <section class="providers">
+        <div class="row label">
+          Providers
+          <button
+            class="icon"
+            id="settings"
+            title="Edit providers"
+            aria-label="Edit providers"
+            data-icon="settings"
+          ></button>
+        </div>
+        <div id="routes"></div>
+      </section>
+      <div class="version">
+        VISION &nbsp; / &nbsp; 0.1.0
+        <a
+          href="https://github.com/SHIPITTOWORLD/VISION"
+          target="_blank"
+          rel="noreferrer"
+          >GitHub ↗</a
+        >
+      </div>
+    </aside>
+    <button id="shade" aria-label="Close sidebar" hidden></button>
+    <main>
+      <header class="row">
+        <div class="flex">
+          <button
+            id="menu"
+            class="icon"
+            data-icon="menu"
+            aria-label="Toggle sidebar"
+          ></button>
+          <span class="crumb">Workspace</span><span class="slash">/</span
+          ><span id="location">New task</span>
+        </div>
+        <div class="flex">
+          <span class="pill" id="connection"><i></i>Local session</span>
+          <button id="manage" class="outline">
+            <span data-icon="key"></span> API keys
+          </button>
+        </div>
+      </header>
+      <section id="composer">
+        <div class="hero">
+          <svg id="orb" viewBox="-180 -75 360 150" aria-hidden="true"></svg>
+          <h1>What should I work on?</h1>
+          <p>Choose a workspace and describe the result you need.</p>
+        </div>
+        <form id="create">
+          <div id="modes" role="group" aria-label="Workspace"></div>
+          <div id="targetRow" class="flex" hidden>
+            <input
+              type="text"
+              autocomplete="off"
+              id="target"
+              aria-label="Target"
+              maxlength="1500"
+            />
+            <select id="frequency" aria-label="Check interval" hidden>
+              <option value="900">Every 15 min</option>
+              <option value="3600" selected>Hourly</option>
+              <option value="86400">Daily</option>
+            </select>
+          </div>
+          <textarea
+            rows="3"
+            maxlength="8000"
+            id="prompt"
+            required
+            placeholder="Describe a task…"
+            aria-label="Task"
+          ></textarea>
+          <div class="row tools">
+            <div class="flex">
+              <button
+                type="button"
+                id="dictate"
+                class="icon"
+                data-icon="mic"
+                title="Dictate using your browser's speech service"
+                aria-label="Dictate task"
+              ></button>
+              <select id="paid" aria-label="Metered provider request limit">
+                <option value="0">Unmetered only</option>
+                <option value="1">Allow 1 paid request</option>
+                <option value="5">Allow 5 paid requests</option>
+                <option value="15">Allow 15 paid requests</option>
+              </select>
+            </div>
+            <button type="submit" class="primary" id="run">
+              Run task <span data-icon="arrow"></span>
+            </button>
+          </div>
+        </form>
+        <div id="hint"></div>
+        <div class="examples">
+          <button data-example="ask">
+            <span data-icon="chat"></span>Plan a project<span
+              data-icon="corner"
+            ></span>
+          </button>
+          <button data-example="browser">
+            <span data-icon="globe"></span>Explore a page<span
+              data-icon="corner"
+            ></span>
+          </button>
+          <button data-example="watch">
+            <span data-icon="clock"></span>Watch for changes<span
+              data-icon="corner"
+            ></span>
+          </button>
+        </div>
+      </section>
+      <section id="detail" hidden></section>
+    </main>
+    <dialog id="setup" aria-labelledby="setupTitle">
+      <form id="keys" autocomplete="off">
+        <div class="row">
+          <div class="wordmark"><img src="/mark.svg" alt="" />VISION</div>
+          <button
+            id="dismiss"
+            type="button"
+            class="icon"
+            data-icon="close"
+            aria-label="Close"
+          ></button>
+        </div>
+        <h2 id="setupTitle">Connect your providers</h2>
+        <p>
+          Start with one API key. Add backups to keep working through rate
+          limits. For Gemini, sign in to Google AI Studio and copy your key
+          here.
+        </p>
+        <div id="entries"></div>
+        <details class="local">
+          <summary>Local fallback with Ollama</summary>
+          <input
+            type="text"
+            id="ollama"
+            placeholder="Installed model name, e.g. qwen3.5:2b"
+            maxlength="128"
+            aria-label="Ollama model"
+          />
+          <small
+            >Leave blank to skip. VISION tries this model before metered
+            providers.</small
+          >
+        </details>
+        <div class="savechoice">
+          <label
+            ><input type="checkbox" id="remember" /> Remember in my system
+            keychain</label
+          >
+          <small id="storage"></small>
+        </div>
+        <p class="note">
+          Mark billed accounts as metered to require approval per task. Check
+          your free quota with each provider. Eligible providers receive your
+          task and any page or screen context.
+        </p>
+        <div id="formError" role="alert"></div>
+        <div class="row footer">
+          <button type="button" id="forget" class="plain">
+            Forget all keys
+          </button>
+          <button type="submit" class="primary" id="save">
+            Save providers <span data-icon="arrow"></span>
+          </button>
+        </div>
+      </form>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>
