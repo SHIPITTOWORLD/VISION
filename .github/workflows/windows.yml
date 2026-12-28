@@ -1,0 +1,58 @@
+name: Windows installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows.yml'
+      - 'installer/windows/**'
+      - 'vision/**'
+      - 'pyproject.toml'
+      - 'uv.lock'
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+      - name: Build per-user Windows installer
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --yes --no-progress
+          }
+          ./installer/windows/build.ps1
+      - name: Install, launch, check API and uninstall
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app = "$env:RUNNER_TEMP\Installed VISION"
+          $setup = Start-Process out\VISION-Setup-x64.exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$app`"" -PassThru -Wait
+          if ($setup.ExitCode) { throw 'Installation failed' }
+          $runtime = Start-Process "$app\VISION.exe" -ArgumentList "--check" -PassThru -Wait
+          if ($runtime.ExitCode) {
+            & "$app\runtime\python.exe" -I -m vision --check
+            throw 'Packaged UI Automation check failed'
+          }
+          $env:VISION_HOME = "$env:RUNNER_TEMP\vision-data"
+          $service = Start-Process "$app\runtime\python.exe" -ArgumentList "-I -m vision --no-open --port 17864" -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\link.txt"
+          try {
+            Start-Sleep 7
+            $url = (Get-Content "$env:RUNNER_TEMP\link.txt" | Where-Object { $_ -match '^http' })
+            $key = ($url -split '#')[1]
+            $data = Invoke-RestMethod -Uri 'http://127.0.0.1:17864/api/state' -Headers @{Authorization="Bearer $key"}
+            if (!$data.windows -or !$data.services.gemini) { throw 'Console check failed' }
+          } finally { if (!$service.HasExited) { Stop-Process -Id $service.Id } }
+          $remove = Start-Process "$app\unins000.exe" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -PassThru -Wait
+          if ($remove.ExitCode) { throw 'Uninstall failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: out/VISION-Setup-x64.exe
+          if-no-files-found: error

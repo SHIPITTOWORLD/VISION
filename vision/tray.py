@@ -1,0 +1,59 @@
+"""Tray integration for the installed Windows application."""
+
+import ctypes
+import threading
+import webbrowser
+from pathlib import Path
+
+
+def serve(server, sock, link):
+    import pystray
+    from PIL import Image
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenEventW.restype = ctypes.c_void_p
+    handle = ctypes.c_void_p(kernel.OpenEventW(0x00100000, False, r"Local\VisionConsoleShow"))
+    if not handle:
+        raise ctypes.WinError()
+
+    def show():
+        webbrowser.open(link)
+
+    def quit_app():
+        server.should_exit = True
+
+    def activate():
+        while not server.should_exit:
+            if kernel.WaitForSingleObject(handle, 500) == 0:
+                show()
+
+    icon = pystray.Icon(
+        "VISION",
+        Image.open(Path(__file__).parent / "static" / "vision.ico"),
+        "VISION",
+        menu=pystray.Menu(
+            pystray.MenuItem("Open VISION", show, default=True),
+            pystray.MenuItem("Quit VISION", quit_app),
+        ),
+    )
+    icon.run_detached()
+    threading.Thread(target=activate, daemon=True).start()
+    threading.Timer(0.75, show).start()
+    try:
+        server.run(sockets=[sock])
+    finally:
+        server.should_exit = True
+        icon.stop()
+        kernel.CloseHandle(handle)
+
+
+def check():
+    import pystray
+    import uiautomation
+    from PIL import Image
+
+    from .engines.openultron import desktop
+
+    assert desktop._user32 and uiautomation and pystray
+    with Image.open(Path(__file__).parent / "static" / "vision.ico") as icon:
+        icon.load()

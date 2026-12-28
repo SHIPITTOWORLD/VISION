@@ -18,7 +18,14 @@ def main():
     parser.add_argument(
         "--no-open", action="store_true", help="print the local link without launching a browser"
     )
+    parser.add_argument("--desktop", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--check", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.check:
+        from .tray import check
+
+        check()
+        return
     if os.name == "posix":
         os.umask(0o077)
     token = secrets.token_urlsafe(32)
@@ -35,7 +42,7 @@ def main():
             f"VISION · Private launch link (keep it to yourself)\n{link}\nCtrl+C to stop.",
             flush=True,
         )
-        if not args.no_open:
+        if not args.no_open and not args.desktop:
             threading.Timer(0.65, webbrowser.open, args=(link,)).start()
         config = uvicorn.Config(
             app,
@@ -44,9 +51,16 @@ def main():
             access_log=False,
             log_level="warning",
             proxy_headers=False,
+            log_config=None if args.desktop else uvicorn.config.LOGGING_CONFIG,
         )
         with suppress(KeyboardInterrupt):
-            uvicorn.Server(config).run(sockets=[sock])
+            server = uvicorn.Server(config)
+            if args.desktop:
+                from .tray import serve
+
+                serve(server, sock, link)
+            else:
+                server.run(sockets=[sock])
 
 
 if __name__ == "__main__":
