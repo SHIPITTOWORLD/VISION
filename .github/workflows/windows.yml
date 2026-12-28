@@ -102,10 +102,17 @@ jobs:
             if (!$launcher.HasExited) { Stop-Process -Id $launcher.Id -Force }
           }
           $env:VISION_HOME = "$env:RUNNER_TEMP\vision-e2e"
+          $env:VISION_E2E_OUT = (New-Item -Type Directory -Path "$env:RUNNER_TEMP\vm-screens" -Force).FullName
           & "$app\runtime\python.exe" -I installer/windows/e2e.py
           if ($LASTEXITCODE) { throw 'Installed VM end-to-end test failed' }
           $remove = Start-Process "$app\unins000.exe" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -PassThru -Wait
           if ($remove.ExitCode) { throw 'Uninstall failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vm-screens
+          path: ${{ runner.temp }}/vm-screens/
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: windows-x64

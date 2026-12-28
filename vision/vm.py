@@ -78,6 +78,12 @@ class VirtualDesktop:
         try:
             async with asyncio.timeout(seconds):
                 while line := await self.proc.stdout.readline():
+                    if os.environ.get("VISION_E2E_OUT") and line.strip() in (
+                        b"VISION_BOOT",
+                        b"VISION_DISPLAY",
+                        b"VISION_STOPPED",
+                    ):
+                        print("VM phase", line.strip().decode(), flush=True)
                     if line.startswith(b"VISION_JSON "):
                         data = json.loads(line[12:])
                         if not isinstance(data, dict) or "error" in data:
@@ -100,7 +106,7 @@ class VirtualDesktop:
                 *args,
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.DEVNULL,
+                stderr=None if os.environ.get("VISION_E2E_OUT") else asyncio.subprocess.DEVNULL,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 limit=MAX_FRAME,
                 cwd=BUNDLE,

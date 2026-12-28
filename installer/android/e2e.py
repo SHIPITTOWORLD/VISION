@@ -37,7 +37,9 @@ def elements():
     for n in root.iter("node"):
         labels = [n.get("content-desc", ""), n.get("text", "")]
         if n.get("class") == "android.widget.EditText":
-            labels.append("editable")
+            labels.append(
+                "key-field" if n.get("password") == "true" or "AI key" in labels else "editable"
+            )
         x, y, r, b = map(int, re.findall(r"-?\d+", n.get("bounds")))
         if r > x and b > y:
             for label in labels:
@@ -76,7 +78,7 @@ def run(apk):
     capture("onboarding")
     find("AI key")
     find("DeepSeek", scroll=True)
-    find("editable", scroll=True)
+    find("key-field", scroll=True)
     shell("input", "text", "sk-visiontestfixture00001234567890")
     shell("input", "keyevent", "66")
     time.sleep(2)

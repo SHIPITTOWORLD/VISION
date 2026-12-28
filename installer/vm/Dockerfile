@@ -8,7 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 RUN --mount=type=secret,id=ca if [ -f /run/secrets/ca ]; then export PIP_CERT=/run/secrets/ca; fi; python3 -m venv --system-site-packages /opt/runtime && /opt/runtime/bin/pip install --no-cache-dir \
     fastapi==0.125.0 starlette==0.50.0 pydantic==2.11.10 Pillow==13.0.0 \
-    rfc8785==0.1.4 google-re2==1.1.20251105 httpx==0.28.1 pyautogui==0.9.54
+    rfc8785==0.1.4 google-re2==1.1.20251105 httpx==0.28.1
 FROM debian:trixie-slim AS builder
 RUN apt-get update && apt-get install -y --no-install-recommends cpio linux-image-cloud-amd64 zstd
 COPY --from=guest / /rootfs/
