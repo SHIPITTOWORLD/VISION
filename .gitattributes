@@ -1,2 +1,5 @@
 
 vision/setup-noca.sh text eol=lf
+
+installer/vm/** text eol=lf
+installer/windows/*.sh text eol=lf

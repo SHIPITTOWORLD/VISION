@@ -1,0 +1,5 @@
+**
+!installer/vm/**
+!platforms/noca/controllers/computer_controller/**
+!platforms/noca/controllers/LICENSE
+!platforms/noca/controllers/NOTICE

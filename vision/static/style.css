@@ -869,3 +869,18 @@ h2 {
   font-size: 12px;
   margin: 7px 0 1px;
 }
+
+.vm-result {
+  margin: 20px 0;
+}
+.vm-result img {
+  width: 100%;
+  border-radius: 14px;
+  display: block;
+  border: 1px solid var(--line);
+}
+.vm-result figcaption {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 10px 0;
+}

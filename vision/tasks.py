@@ -14,16 +14,17 @@ from .browser import Browser
 from .engines.noca.audit import redact
 from .providers import Budget, Problem
 from .remote import Remote
+from .vm import VirtualDesktop, installed
 from .windows import Windows
 
-TARGETS = {"browser": Browser, "windows": Windows, "noca": Remote}
+TARGETS = {"vm": VirtualDesktop, "browser": Browser, "windows": Windows, "noca": Remote}
 FINISHED = {"done", "failed", "stopped"}
 MAX_ACTIONS = 12
 
 
 class Request(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    mode: Literal["ask", "browser", "windows", "noca", "watch"]
+    mode: Literal["ask", "vm", "browser", "windows", "noca", "watch"]
     prompt: str = Field(min_length=1, max_length=8000)
     target: str = Field(default="", max_length=1500)
     paid_limit: int = Field(default=0, ge=0, le=20, strict=True)
@@ -39,6 +40,8 @@ class Queue:
         self.active = {}
         self.pending = {}
         self.pictures = {}
+        self.final_views = {}
+        self.vm = asyncio.Lock()
         self.slots = asyncio.Semaphore(4)
         self.desktop = asyncio.Lock()
         for (record,) in self.db.execute("SELECT record FROM jobs").fetchall():
@@ -51,6 +54,8 @@ class Queue:
     def _view(self, job):
         if job["state"] == "approval" and job["id"] in self.pending:
             job["approval"] = self.pending[job["id"]][2]
+        if job["id"] in self.final_views:
+            job["final_view"] = True
         return job
 
     def history(self):
@@ -80,7 +85,17 @@ class Queue:
     def submit(self, req, *, source="Desktop"):
         if len(self.active) >= 12:
             raise Problem("The queue is full. Stop a task or wait for one to finish.")
-        if req.mode != "ask" and not req.target:
+        if req.mode == "vm":
+            if req.target:
+                raise Problem("The built-in VM does not accept a target.")
+            if not installed():
+                raise Problem("Install the full VISION Windows build to run a built-in VM.")
+        if req.mode in ("vm", "noca") and not any(
+            r.name != "deepseek" and (not r.metered or req.paid_limit)
+            for r in self.router.routes.values()
+        ):
+            raise Problem("Add an eligible image model for NOCA. DeepSeek is text only.")
+        if req.mode not in ("ask", "vm") and not req.target:
             raise Problem("Choose the page, window or sandbox for this task.")
         if req.mode == "watch" and req.paid_limit:
             raise Problem("Page watches only run on providers marked unmetered.")
@@ -131,6 +146,7 @@ class Queue:
     def clear(self):
         if self.active:
             raise Problem("Stop active tasks before clearing history.")
+        self.final_views.clear()
         self.db.execute("DELETE FROM jobs")
         self.db.commit()
 
@@ -159,6 +175,10 @@ class Queue:
                         budget,
                         event,
                     )
+                elif req.mode == "vm":
+                    event("running", "Waiting for the virtual desktop")
+                    async with self.vm:
+                        result = await self._operate(req, job, event, budget)
                 elif req.mode == "windows":
                     async with self.desktop:
                         result = await self._operate(req, job, event, budget)
@@ -215,8 +235,15 @@ class Queue:
         status = "failed"
         history = []
         try:
-            event("running", "Opening target")
+            event(
+                "running",
+                "Starting a fresh NOCA VM · allow a few minutes"
+                if req.mode == "vm"
+                else "Opening target",
+            )
             await target.start()
+            if req.mode == "vm":
+                event("running", "NOCA is ready · reading the virtual display")
             for step in range(MAX_ACTIONS + 1):
                 obs = await target.observe()
                 context = dict(
@@ -236,6 +263,10 @@ class Queue:
                 if isinstance(action, str):
                     if not action:
                         raise Problem("The model gave an empty result. Check the target.")
+                    if req.mode == "vm":
+                        self.final_views[job["id"]] = obs.image
+                        if len(self.final_views) > 4:
+                            del self.final_views[next(iter(self.final_views))]
                     status = "succeeded"
                     return action
                 if step >= MAX_ACTIONS:

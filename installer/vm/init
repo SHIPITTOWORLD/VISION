@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+mount -t devtmpfs devtmpfs /dev
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mkdir -p /dev/pts /dev/shm /tmp /run/user/1000
+mount -t devpts devpts /dev/pts
+mount -t tmpfs tmpfs /dev/shm
+chmod 1777 /tmp /dev/shm
+chmod 700 /run/user/1000
+chown 1000:1000 /run/user/1000
+stty -F /dev/ttyS0 115200 raw -echo
+exec </dev/ttyS0 >/dev/ttyS0 2>&1
+echo VISION_BOOT
+dbus-uuidgen --ensure=/etc/machine-id
+export HOME=/home/vision USER=vision LOGNAME=vision XDG_RUNTIME_DIR=/run/user/1000
+export LANG=C.UTF-8 DISPLAY=:0 XAUTHORITY=$HOME/.Xauthority
+cd /home/vision
+setpriv --reuid=1000 --regid=1000 --init-groups --no-new-privs dbus-run-session -- /opt/vision/desktop || true
+echo VISION_STOPPED
+exec sleep infinity

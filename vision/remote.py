@@ -73,17 +73,17 @@ class Remote:
             "--json",
             json.dumps(body),
         )
-        reply = result.get("body") or {}
-        if result.get("status_code") != 200 or reply.get("ok") is not True:
-            raise Problem("NOCA rejected the action. Check the current target state.")
-        item = reply["data"]["results"][0]
-        if (
-            item.get("error")
-            or not item["dispatched"]
-            or item["execution"]["status"] != "dispatched"
-        ):
-            raise Problem("NOCA could not confirm the action. Inspect the desktop before retrying.")
+        check_dispatch(result)
 
     async def close(self, status):
         if self.started:
             await self.call("session", "terminate", self.target, "--status", status)
+
+
+def check_dispatch(result):
+    reply = result.get("body") or {}
+    if result.get("status_code") != 200 or reply.get("ok") is not True:
+        raise Problem("NOCA rejected the action. Check the current target state.")
+    item = reply["data"]["results"][0]
+    if item.get("error") or not item["dispatched"] or item["execution"]["status"] != "dispatched":
+        raise Problem("NOCA could not confirm the action. Inspect the desktop before retrying.")

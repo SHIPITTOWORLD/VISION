@@ -1,0 +1,14 @@
+#!/bin/sh
+while true; do
+    xmessage -geometry 560x64+22+16 -name 'VISION' -fn fixed -bg '#172b3b' -fg white \
+        -buttons 'Notes:10,Calculator:11,Files:12,Terminal:13' 'VISION    /    Temporary desktop    /    Offline'
+    code=$?
+    case "$code" in
+        10) mousepad & ;;
+        11) galculator & ;;
+        12) pcmanfm & ;;
+        13) xterm & ;;
+        *) exit 0 ;;
+    esac
+    sleep 0.3
+done

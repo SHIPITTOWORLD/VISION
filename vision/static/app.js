@@ -112,8 +112,14 @@ const modes = {
     "Desktop or one window title · Calculator",
     "Desktop shares window titles and selected app text. Enter one window title to restrict access. Approve each input.",
   ],
+  vm: [
+    "NOCA VM",
+    "remote",
+    "",
+    "Start a fresh offline Linux desktop. Screenshots go to eligible models. Approve each input. Files disappear when the task ends.",
+  ],
   noca: [
-    "NOCA Lite",
+    "External VM",
     "remote",
     "Linked Lite sandbox name",
     "Shares desktop screenshots with eligible providers. Review every input before it runs.",
@@ -163,13 +169,16 @@ function setMode(next) {
   mode = next;
   for (const b of $("modes").children)
     b.setAttribute("aria-pressed", b.dataset.mode === mode);
-  $("targetRow").hidden = mode === "ask";
-  $("target").required = mode !== "ask";
+  $("targetRow").hidden = mode === "ask" || mode === "vm";
+  $("target").required = mode !== "ask" && mode !== "vm";
   $("target").placeholder = modes[mode][2];
   $("target").value = mode === "windows" ? "Desktop" : "";
   $("setupVM").hidden = mode !== "noca";
   $("frequency").hidden = mode !== "watch";
-  $("hint").textContent = modes[mode][3];
+  $("hint").textContent =
+    mode === "vm" && state && !state.vm
+      ? "Use the full Windows installer for the bundled desktop. Choose External VM to use an existing NOCA sandbox."
+      : modes[mode][3];
   $("paid").value = "0";
   $("paid").disabled =
     mode === "watch" || !state?.providers.some((p) => p.metered);
@@ -550,6 +559,26 @@ function renderDetail(job) {
     box.append(controls);
     detail.append(box);
   } else previousTicket = null;
+  if (job.final_view) {
+    const frame = el("figure", "vm-result");
+    const img = el("img");
+    img.alt = "Final screen of the disposable NOCA desktop";
+    frame.append(
+      img,
+      el(
+        "figcaption",
+        "",
+        "Final screen · VM closed. This snapshot is kept in memory only.",
+      ),
+    );
+    detail.append(frame);
+    api("tasks/" + job.id + "/view")
+      .then((v) => {
+        if (v.image) img.src = v.image;
+        else frame.remove();
+      })
+      .catch(() => frame.remove());
+  }
   if (job.result || job.state === "failed") {
     const box = el("div", "card");
     box.append(

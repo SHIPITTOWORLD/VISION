@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+umask 077
+touch "$XAUTHORITY"
+xauth add "$DISPLAY" . "$(mcookie)"
+Xvfb :0 -screen 0 1024x720x24 -nolisten tcp -auth "$XAUTHORITY" -extension GLX > /tmp/x.log 2>&1 &
+for i in $(seq 1 120); do
+    if xdpyinfo >/dev/null 2>&1; then break; fi
+    sleep 0.25
+done
+xdpyinfo >/dev/null || { cat /tmp/x.log; exit 1; }
+echo VISION_DISPLAY
+command -v xsetroot >/dev/null && xsetroot -solid '#142635'
+openbox > /tmp/wm.log 2>&1 &
+export NO_AT_BRIDGE=1
+/opt/vision/panel >/tmp/panel.log 2>&1 &
+sleep 0.5
+mousepad > /tmp/notes.log 2>&1 &
+export VISUAL_STATE_TTL_MS=480000
+exec /opt/runtime/bin/python -u /opt/vision/bridge.py

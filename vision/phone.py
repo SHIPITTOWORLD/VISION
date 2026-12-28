@@ -26,6 +26,8 @@ from .tasks import Request as Task
 def phone_task(text):
     command, _, rest = text.strip().partition(" ")
     mode = command.lower().removeprefix("/")
+    if command.lower() == "/vm":
+        return Task(mode="vm", prompt=rest)
     if command.startswith("/") and mode in ("windows", "noca", "browser"):
         if mode == "windows":
             return Task(mode=mode, target="Desktop", prompt=rest)
@@ -81,6 +83,20 @@ def phone_app(queue, key):
         while len(exchanges) > 100:
             del exchanges[next(iter(exchanges))]
         return {"ok": True}
+
+    @app.post("/v1/ultron/vm")
+    async def virtual_desktop(request: Request):
+        try:
+            if len(active) >= 2:
+                return {"queued": False}
+            data = await request.json()
+            task = Task(mode="vm", prompt=data["prompt"])
+            uid = queue.submit(task, source="Android")
+            active.add(uid)
+            queue.active[uid].add_done_callback(lambda _: active.discard(uid))
+            return {"queued": True}
+        except (Problem, KeyError, TypeError, ValueError):
+            return {"queued": False}
 
     @app.post("/v1/ultron/reply/stream", response_class=PlainTextResponse)
     async def reply(request: Request):

@@ -16,6 +16,7 @@ from .phone import Pairing
 from .providers import SERVICES, Problem, Router, Setup, Vault, build_routes
 from .tasks import Queue
 from .tasks import Request as Task
+from .vm import installed
 
 
 def create_app(token, home: Path, port, transport=None, vault=None):
@@ -98,6 +99,7 @@ def create_app(token, home: Path, port, transport=None, vault=None):
             "saved": vault.saved,
             "windows": sys.platform == "win32",
             "phone": phone.enabled,
+            "vm": installed(),
             "tasks": queue.history(),
         }
 
@@ -136,7 +138,7 @@ def create_app(token, home: Path, port, transport=None, vault=None):
 
     @app.get("/api/tasks/{uid}/view")
     async def view(uid: str):
-        return {"image": queue.pictures.get(uid)}
+        return {"image": queue.pictures.get(uid) or queue.final_views.get(uid)}
 
     @app.post("/api/tasks/{uid}/approve/{ticket}")
     async def approve(uid: str, ticket: str):

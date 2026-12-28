@@ -6,6 +6,8 @@ on:
     paths:
       - '.github/workflows/windows.yml'
       - 'installer/windows/**'
+      - 'installer/vm/**'
+      - 'platforms/noca/controllers/computer_controller/**'
       - 'vision/**'
       - 'pyproject.toml'
       - 'uv.lock'
@@ -13,7 +15,29 @@ permissions:
   contents: read
 
 jobs:
+  guest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - name: Build isolated desktop
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: installer/vm/Dockerfile
+          outputs: type=local,dest=vm
+          cache-from: type=gha,scope=visionvm
+          cache-to: type=gha,mode=max,scope=visionvm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vm
+          path: vm/
+          compression-level: 0
   installer:
+    needs: guest
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -21,6 +45,18 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: vm
+          path: payload/vm
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: mingw-w64-ucrt-x86_64-qemu
+      - name: Package QEMU
+        shell: msys2 {0}
+        run: bash installer/windows/package-qemu.sh
       - name: Build per-user Windows installer
         shell: pwsh
         run: |
@@ -65,6 +101,9 @@ jobs:
             if ($child) { Stop-Process -Id $child.ProcessId -Force }
             if (!$launcher.HasExited) { Stop-Process -Id $launcher.Id -Force }
           }
+          $env:VISION_HOME = "$env:RUNNER_TEMP\vision-e2e"
+          & "$app\runtime\python.exe" -I installer/windows/e2e.py
+          if ($LASTEXITCODE) { throw 'Installed VM end-to-end test failed' }
           $remove = Start-Process "$app\unins000.exe" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -PassThru -Wait
           if ($remove.ExitCode) { throw 'Uninstall failed' }
       - uses: actions/upload-artifact@v4
