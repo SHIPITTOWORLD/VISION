@@ -1,4 +1,4 @@
-package com.ultron.phone
+package com.shipittoworld.vision
 
 import android.app.Activity
 import android.content.Intent
@@ -105,6 +105,6 @@ class PilotPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     private companion object {
-        val CLOUDS = setOf("integrate.api.nvidia.com", "openrouter.ai", "generativelanguage.googleapis.com", "api.anthropic.com", "api.openai.com", "api.z.ai")
+        val CLOUDS = setOf("integrate.api.nvidia.com", "openrouter.ai", "generativelanguage.googleapis.com", "api.anthropic.com", "api.openai.com", "api.z.ai", "api.deepseek.com", "api.grok.com")
     }
 }

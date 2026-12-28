@@ -1,0 +1,66 @@
+name: Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/android.yml'
+      - 'platforms/openultron/android/**'
+      - 'platforms/openultron/frontend/**'
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_PROFILE_RELEASE_DEBUG: 0
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: 2
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: platforms/openultron/frontend/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            platforms/openultron/android/src-tauri/target
+          key: android-27-arm64-${{ hashFiles('platforms/openultron/android/src-tauri/Cargo.lock') }}
+      - name: Prepare SDK and Rust
+        run: |
+          rustup target add aarch64-linux-android
+          sdkmanager "platforms;android-37" "build-tools;37.0.0" "ndk;27.2.12479018"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - name: Build VISION phone interface
+        working-directory: platforms/openultron/frontend
+        run: |
+          npm install -g npm@11.19.1
+          npm ci --no-audit --no-fund
+          npm run build:tauri
+      - name: Compile release APK
+        working-directory: platforms/openultron/android
+        run: |
+          ../frontend/node_modules/.bin/tauri android build --apk --target aarch64 --ci
+          apk=$(find src-tauri/gen/android/app/build/outputs/apk -name '*-unsigned.apk' -print -quit)
+          test -s "$apk"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$apk" | head -20
+          cp "$apk" "$GITHUB_WORKSPACE/VISION-unsigned.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-arm64
+          path: VISION-unsigned.apk
+          if-no-files-found: error

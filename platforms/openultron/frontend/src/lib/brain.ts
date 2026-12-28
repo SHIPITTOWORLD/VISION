@@ -9,9 +9,9 @@ import { clearVaultPcKeys, readVaultPcKeys, writeVaultPcKeys, type VaultPcKeys }
 
 type Msg = { role: string; content: string };
 type Other = { base: string; key: string; model: string };
-export type Provider = 'nvidia' | 'openrouter' | 'google' | 'claude' | 'openai';
+export type Provider = 'nvidia' | 'openrouter' | 'google' | 'claude' | 'deepseek' | 'xai' | 'openai';
 /** The ones that cost you money. They answer only after you switch one on; 'other' is any AI you or the PC set up by address. */
-export type Paid = 'claude' | 'openai' | 'other';
+export type Paid = 'claude' | 'deepseek' | 'xai' | 'openai' | 'other';
 export const FREE: Provider[] = ['nvidia', 'openrouter', 'google'];
 export type AiKeys = VaultPcKeys;
 export type Route = { name: string; url: string; key: string; body: Record<string, unknown> } | { name: 'Gemma' };
@@ -51,6 +51,14 @@ const CLOUDS: Record<Provider, { name: string; base: string; text: string[]; see
     sees: ['claude-haiku-5-5'],
     more: {},
   },
+  deepseek: {
+    name: 'DeepSeek', base: 'https://api.deepseek.com/v1',
+    text: ['deepseek-flash'], sees: [], drives: ['deepseek-flash'], more: { thinking: { type: 'disabled' } },
+  },
+  xai: {
+    name: 'Grok', base: 'https://api.grok.com/v1',
+    text: ['grok-4.7'], sees: ['grok-4.7'], drives: ['grok-4.7'], more: {},
+  },
   openai: {
     name: 'OpenAI',
     base: 'https://api.openai.com/v1',
@@ -73,6 +81,8 @@ export const forgetPaidPcKeys = (): void => {
   const next = { ...readVaultPcKeys() };
   delete next.claude;
   delete next.openai;
+  delete next.xai;
+  delete next.deepseek;
   delete next.other;
   void writeVaultPcKeys(next);
 };
@@ -93,7 +103,7 @@ export async function copyPcKeys(address: string, key: string, includePaid = fal
     }
     const next: AiKeys = { ...data };
     const paidAvail = new Set<string>(next.paid_available ?? []);
-    for (const p of ['claude', 'openai', 'other'] as const) {
+    for (const p of ['claude', 'openai', 'deepseek', 'xai', 'other'] as const) {
       if (next[p]) paidAvail.add(p);
       delete next[p];
     }
@@ -108,6 +118,7 @@ export async function copyPcKeys(address: string, key: string, includePaid = fal
 /** "nvapi-…", "sk-or-…", "AQ.…", "AIza…", "sk-ant-api…", "sk-proj-…": whose key it is, so nobody has to choose. */
 export function keyOwner(key: string): Provider | null {
   const k = key.trim();
+  if (/^xai-\S{20,}$/.test(k)) return 'xai';
   if (/^sk-ant-api\S{20,}$/.test(k)) return 'claude';
   if (/^sk-(proj|svcacct)-\S{20,}$/.test(k)) return 'openai';
   return /^nvapi-\S{20,}$/.test(k) ? 'nvidia' : /^sk-or-\S{20,}$/.test(k) ? 'openrouter' : /^(AQ\.|AIza)\S{20,}$/.test(k) ? 'google' : null;
@@ -130,7 +141,7 @@ export function routes(link: PhoneLink, pc: AiKeys, messages: Msg[], image: stri
     cloud.push({ name, key: o.key, url: `${o.base.replace(/\/+$/, '')}/chat/completions`, body });
   };
   if (link.paid === 'other') {
-    if (link.cloudKey) add('Your AI', { base: link.cloudBase, key: link.cloudKey, model: link.cloudModel });
+    if (link.cloudKey && /^https:\/\/[^/?#@\s]+(?:\/[^?#\s]*)?$/.test(link.cloudBase)) add('Your AI', { base: link.cloudBase, key: link.cloudKey, model: link.cloudModel });
     else if (pc.other) add('Your PC’s AI', pc.other);
   }
   const free = FREE.filter((p) => !link.off.includes(p));
@@ -192,10 +203,10 @@ async function* native(command: string, args: object, signal: AbortSignal): Asyn
   }
 }
 
-const NO_CORS = /^https:\/\/(integrate\.api\.nvidia\.com|api\.anthropic\.com|api\.z\.ai)\//; // refuse web pages
+const NO_CORS = /^https:\/\/(integrate\.api\.nvidia\.com|api\.anthropic\.com|api\.z\.ai|api\.deepseek\.com|api\.grok\.com)\//; // refuse web pages
 
 async function* web(url: string, key: string, body: string, signal: AbortSignal): AsyncGenerator<string> {
-  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body, signal });
+  const r = await fetch(url, { redirect: 'error', method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body, signal });
   if (!r.ok || !r.body) throw new Error(String(r.status));
   const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
   let buf = '';
@@ -260,7 +271,7 @@ export function why(name: string, e: unknown): string {
 /** Try a new key with a tiny question. Returns '' when it works, else what to do. */
 export async function tryKey(link: PhoneLink, p: Provider, key: string): Promise<string> {
   const ask = [{ role: 'user', content: 'Say OK.' }];
-  const [route] = routes({ ...link, cloudKey: '', nvidia: '', openrouter: '', google: '', claude: '', openai: '', [p]: key, off: [], paid: FREE.includes(p) ? '' : (p as Paid) }, {}, ask, null, false, { max_tokens: 8 });
+  const [route] = routes({ ...link, cloudKey: '', nvidia: '', openrouter: '', google: '', claude: '', openai: '', deepseek: '', xai: '', [p]: key, off: [], paid: FREE.includes(p) ? '' : (p as Paid) }, {}, ask, null, false, { max_tokens: 8 });
   try {
     for await (const _ of answer(route, ask, null, AbortSignal.timeout(25_000))) break;
     return '';

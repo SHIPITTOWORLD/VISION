@@ -9,7 +9,7 @@ import { invoke } from '@tauri-apps/api/core';
 
 export const LINK_STORAGE = 'ultron.phone';
 export const PC_KEYS_STORAGE = 'ultron.phone.pckeys';
-export const LINK_SECRET_KEYS = ['key', 'nvidia', 'openrouter', 'google', 'claude', 'openai', 'cloudKey'] as const;
+export const LINK_SECRET_KEYS = ['key', 'nvidia', 'openrouter', 'google', 'claude', 'openai', 'xai', 'deepseek', 'cloudKey'] as const;
 export type LinkSecretKey = (typeof LINK_SECRET_KEYS)[number];
 export type LinkSecrets = Partial<Record<LinkSecretKey, string>>;
 
@@ -19,6 +19,8 @@ export type VaultPcKeys = {
   google?: string;
   claude?: string;
   openai?: string;
+  deepseek?: string;
+  xai?: string;
   other?: { base: string; key: string; model: string };
   paid_available?: string[];
 };

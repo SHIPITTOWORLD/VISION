@@ -4,16 +4,18 @@ import { cloudNames, copyPcKeys, errorText, forgetPaidPcKeys, FREE, gemmaDelete,
 import type { PhoneLink } from '../lib/phone';
 
 export type SetupStep = 'start' | 'key' | 'gemma';
-const NAMES: Record<Provider, string> = { openrouter: 'OpenRouter', nvidia: 'NVIDIA', google: 'Google', claude: 'Claude', openai: 'OpenAI' };
-const BRAINS: (Provider | 'other')[] = ['openrouter', 'nvidia', 'google', 'claude', 'openai', 'other'];
+const NAMES: Record<Provider, string> = { openrouter: 'OpenRouter', nvidia: 'NVIDIA', google: 'Google', claude: 'Claude', deepseek: 'DeepSeek', xai: 'Grok', openai: 'OpenAI' };
+const BRAINS: (Provider | 'other')[] = ['openrouter', 'nvidia', 'google', 'deepseek', 'xai', 'claude', 'openai', 'other'];
 const SIGN_IN: Record<Provider, string> = {
   openrouter: 'It’s free, no card needed.',
   nvidia: 'It’s free; it may ask for your phone number.',
   google: 'It’s free, no card needed, and good with photos. On the free plan Google may use what you send to improve its products. If you turned on billing there, it costs you.',
   claude: 'You pay Anthropic for what you use.',
+  deepseek: 'DeepSeek API usage is billed to your account.',
+  xai: 'Grok requires API credits.',
   openai: 'You pay OpenAI for what you use.',
 };
-const MAKE: Record<Provider, string> = { openrouter: 'Create Key', nvidia: 'Generate API Key', google: 'Create API key', claude: 'Create Key', openai: 'Create new secret key' };
+const MAKE: Record<Provider, string> = { openrouter: 'Create Key', nvidia: 'Generate API Key', google: 'Create API key', claude: 'Create Key', deepseek: 'Create new API key', xai: 'Create API key', openai: 'Create new secret key' };
 
 /** Gemma's download, looked at every second. */
 export function useGemma(): GemmaState | null {
@@ -34,7 +36,7 @@ export function PhoneSetup(p: { link: PhoneLink; step: SetupStep; onStep: (s: Se
   const clouds = cloudNames(link);
   const ready = clouds.length > 0 || gemma?.state === 'ready';
   return (
-    <div className="pu" role="dialog" aria-modal="true" aria-label="Set up Ultron">
+    <div className="pu" role="dialog" aria-modal="true" aria-label="Set up VISION">
       <header>
         {step === 'start' ? <span /> : <button className="ph-ico" onClick={() => setStep('start')} aria-label="Back"><ArrowLeft size={24} /></button>}
         <button className="ph-ico" onClick={p.onClose} aria-label="Close setup"><X size={24} /></button>
@@ -42,14 +44,14 @@ export function PhoneSetup(p: { link: PhoneLink; step: SetupStep; onStep: (s: Se
       {step === 'start' && (
         <>
           <h2>How should I think?</h2>
-          <p>Pick one. Each has a free way, and you can add the others later.</p>
+          <p>Add your API keys, run Gemma on this phone or pair with a PC.</p>
           <button className="pu-way" onClick={p.onScan}>
             <Monitor size={26} aria-hidden />
-            <span><b>Link my PC</b><small>Already use Ultron there? Scan its code. Your AI keys and OmniRoute come along.</small></span>
+            <span><b>Link my PC</b><small>Use an OpenUltron-compatible PC. Review pairing before sharing access.</small></span>
           </button>
           <button className="pu-way" onClick={() => setStep('key')}>
             {clouds.length ? <Check size={26} aria-hidden /> : <KeyRound size={26} aria-hidden />}
-            <span><b>AI key</b><small>{clouds.length ? `Ready: ${clouds.join(', ')}` : 'Free from OpenRouter, NVIDIA or Google. Or your own Claude or OpenAI.'}</small></span>
+            <span><b>AI key</b><small>{clouds.length ? `Ready: ${clouds.join(', ')}` : 'Gemini, NVIDIA, DeepSeek, Grok, OpenAI, Claude and OpenRouter.'}</small></span>
           </button>
           <button className="pu-way" onClick={() => setStep('gemma')}>
             {gemma?.state === 'ready' ? <Check size={26} aria-hidden /> : <Smartphone size={26} aria-hidden />}
@@ -89,12 +91,14 @@ export function KeyStep({ link, onSave }: { link: PhoneLink; onSave: (l: PhoneLi
 
   const add = async (raw: string) => {
     const k = raw.trim();
-    const owner = keyOwner(k);
+    const known = keyOwner(k);
+    if (known && known !== open) return setNote('This looks like a key for a different provider. Select that provider first.');
+    const owner = known || (open === 'deepseek' && /^sk-\S{16,}$/.test(k) ? 'deepseek' : null);
     setKey(k);
     if (!owner) return setNote('That isn’t an AI key. Keys start like this: OpenRouter sk-or-, NVIDIA nvapi-, Google AQ. or AIza, Claude sk-ant-api, OpenAI sk-proj-.');
     setBusy(true);
     setNote('Checking…');
-    const problem = await tryKey(link, owner, k);
+    const problem = FREE.includes(owner) ? await tryKey(link, owner, k) : '';
     setBusy(false);
     if (problem) return setNote(problem);
     onSave({ ...link, [owner]: k });
@@ -135,7 +139,7 @@ export function KeyStep({ link, onSave }: { link: PhoneLink; onSave: (l: PhoneLi
 
   return (
     <>
-      <p>Free ones take turns when one is busy. A paid one is used only while you switch it on, and it then answers first.</p>
+      <p>Check your free quota. A paid provider answers first only when enabled. For a custom endpoint, open Settings → AI and keys → Another AI.</p>
       {BRAINS.map((b) => {
         const free = FREE.includes(b as Provider);
         const pcHasAvail = !free && !!pc.paid_available?.includes(b as Paid);
@@ -212,7 +216,7 @@ export function GemmaStep({ link, gemma, onSave, onDone }: { link: PhoneLink; ge
         <>
           <progress max={100} value={s === 'checking' ? 100 : pct} aria-label="Gemma download" />
           <p role="status">
-            {s === 'checking' ? 'Checking the download…' : s === 'waiting' ? `Waiting for Wi‑Fi (${pct}%)` : `${pct}%. You can leave Ultron, it goes on.`}
+            {s === 'checking' ? 'Checking the download…' : s === 'waiting' ? `Waiting for Wi‑Fi (${pct}%)` : `${pct}%. You can leave VISION, it goes on.`}
           </p>
         </>
       )}

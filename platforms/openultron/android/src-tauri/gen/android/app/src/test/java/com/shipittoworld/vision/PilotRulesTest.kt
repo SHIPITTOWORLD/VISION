@@ -1,6 +1,6 @@
-package com.ultron.phone
+package com.shipittoworld.vision
 
-import com.ultron.phone.PilotRules.Step
+import com.shipittoworld.vision.PilotRules.Step
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

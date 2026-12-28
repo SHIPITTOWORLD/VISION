@@ -28,6 +28,8 @@ export type PhoneLink = {
   google: string;
   claude: string;
   openai: string;
+  deepseek?: string;
+  xai?: string;
   paid: Paid | ''; // the one paid AI you switched on, if any
   off: Provider[]; // free ones you switched off
   gemmaFirst: boolean;
@@ -47,6 +49,7 @@ const DEFAULTS: PhoneLink = {
   google: '',
   claude: '',
   openai: '',
+  deepseek: '', xai: '',
   paid: '',
   off: [],
   gemmaFirst: false,
