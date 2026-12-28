@@ -1,5 +1,6 @@
 """Local, deterministic actions. Only trust commands submitted by this desktop."""
 
+import ctypes
 import json
 import os
 import re
@@ -7,8 +8,9 @@ import subprocess
 import sys
 import webbrowser
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote_plus, urlsplit
 
 from .providers import Problem
 from .windows import PROGRAMS
@@ -59,29 +61,36 @@ def chrome():
 
 
 def resolve_profile(text, selected, known):
-    if selected and selected not in known:
-        raise Problem("That Chrome profile is no longer available. Choose it again.")
-    names = []
+    matches = set()
+    # A name in this command overrides
+    # the saved default but does not change it for the next command.
     for key, name in known.items():
-        for value in [name, key]:
-            name_re = re.escape(value)
+        for value in (name, key):
+            if not value.strip():
+                continue
+            escaped = re.escape(value.strip())
             if re.search(
-                rf"(?i)(?:\b{name_re}(?:'s|’s)? (?:chrome|profile)\b|\b(?:profile|chrome) [\"']?{name_re}\b)",
+                rf"""(?ix)(?:\b{escaped}(?:'s|’s)?\s+(?:chrome|profile)\b|
+                 \b(?:chrome(?:\s+profile)?|profile)\s+(?:named\s+)?["']?{escaped}\b)""",
                 text,
             ):
-                names.append(key)
-                break
-    if len(names) > 1 or (names and selected and names[0] != selected):
-        raise Problem(
-            "More than one profile matches. Select a single Chrome profile and remove the conflicting name."
-        )
-    if names:
-        return names[0]
-    if not selected and (
+                matches.add(key)
+    if len(matches) > 1:
+        raise Problem("More than one profile matches. Select a single Chrome profile.")
+    if matches:
+        return matches.pop()
+    if (
         re.search(r"\b(?:chrome profile|profile (?:named )?\w+)", text, re.I)
-        or re.search(r"\b(?:in|on|using) (?:my )?(?!(?:google|the|my)\b)\w+ chrome\b", text, re.I)
+        or re.search(
+            r"\b(?:in|on|using|from|with) (?:my )?(?!(?:google|the|my)\b)[\w'-]+(?: [\w'-]+){0,3} chrome\b",
+            text,
+            re.I,
+        )
+        or re.search(r"\bchrome (?!browser\b|and\b|to\b|for\b)\w+\s*$", text, re.I)
     ):
         raise Problem("I couldn't match that Chrome profile. Choose it in the profile menu.")
+    if selected and selected not in known:
+        raise Problem("That Chrome profile is no longer available. Choose it again.")
     return selected
 
 
@@ -106,11 +115,56 @@ def plan(mode, text, target="", selected="", known=None, mailbox="gmail"):
         flags=re.I,
     ).strip(" .!?")
     lower = clean.lower()
+    lower = re.sub(r"\bg mail\b", "gmail", lower)
+    lower = re.sub(r"\bun read\b", "unread", lower)
     link = URL.search(text)
     url = target.strip() if mode == "browser" else (link.group().rstrip(".,;)") if link else "")
     if mode == "browser" and not url and not re.match(OPEN, lower):
         return None
     if not url and mode != "browser":
+        if re.fullmatch(
+            r"(?:what(?: is|'s) (?:the )?(?:time|date)(?: today| now)?|what time is it|tell me the time|what day is it)",
+            lower,
+        ):
+            return Quick("clock", "clock")
+        if lower in (
+            "volume up",
+            "volume down",
+            "mute volume",
+            "toggle mute",
+            "play or pause",
+            "next track",
+            "previous track",
+        ):
+            return Quick("media", lower)
+        if lower in ("open chrome", "launch chrome", "start chrome", "open google chrome") or (
+            re.fullmatch(r"(?:open|start|launch) [\w .'-]+ chrome(?: profile)?", lower)
+            and not MAIL.search(lower)
+            and not re.search(r"\b(?:in|on|from|with|using)\b", lower)
+        ):
+            resolved = resolve_profile(clean, selected, known if known is not None else profiles())
+            if lower not in (
+                "open chrome",
+                "launch chrome",
+                "start chrome",
+                "open google chrome",
+            ) and not resolve_profile(clean, "", known if known is not None else profiles()):
+                raise Problem("I couldn't match that Chrome profile.")
+            return Quick(
+                "chrome",
+                "Chrome",
+                profile=resolved,
+            )
+        search = re.fullmatch(
+            r"(?:search (?:google|the web|online|youtube) for|google|look up) (.+)", clean, re.I
+        )
+        if search:
+            site = (
+                "https://www.youtube.com/results?search_query="
+                if "youtube" in lower[:16]
+                else "https://www.google.com/search?q="
+            )
+            return Quick("link", "search", site + quote_plus(search[1]), selected, bool(selected))
         for app in [*PROGRAMS, *FOLDERS]:
             if re.fullmatch(
                 rf"{OPEN} (?:my |the )?{re.escape(app.lower())}(?: folder| app)?(?: please)?", lower
@@ -133,13 +187,18 @@ def plan(mode, text, target="", selected="", known=None, mailbox="gmail"):
             r"\b(?:send|reply|delete|forward|write|compose|draft|archive|buy|unsubscribe)\b", lower
         ):
             return None
-        if MAIL.search(clean):
+        if MAIL.search(lower) or re.search(r"\bunread (?:messages|threads)\b", lower):
             name = "outlook" if "outlook" in lower else "gmail" if "gmail" in lower else mailbox
             url = SITES[name]
             if name == "gmail" and re.search(r"\bunread\b", lower):
                 url = "https://mail.google.com/mail/u/0/#search/is%3Aunread"
             if re.search(r"\b(?:read|summari[sz]e|brief)\b", lower):
                 kind = "inbox"
+                if name == "gmail" and not re.search(
+                    r"\b(?:previews?|subjects?|headlines?)\b", lower
+                ):
+                    kind = "unread"
+                    url = "https://mail.google.com/mail/u/0/#search/is%3Aunread"
         else:
             name = next((s for s in SITES if re.search(rf"\b{s}\b", lower)), "")
             if not name:
@@ -171,7 +230,9 @@ def plan(mode, text, target="", selected="", known=None, mailbox="gmail"):
         name,
         url,
         profile,
-        bool(profile or kind in ("inbox", "application") or re.search(r"\bchrome\b", lower)),
+        bool(
+            profile or kind in ("inbox", "application", "unread") or re.search(r"\bchrome\b", lower)
+        ),
     )
 
 
@@ -185,6 +246,32 @@ def is_application(url, text):
 
 
 def launch(action):
+    if action.kind == "clock":
+        return datetime.now().strftime("It’s %I:%M %p on %A, %B %d.")
+    if action.kind == "media":
+        if sys.platform != "win32":
+            raise Problem("Media commands require Windows.")
+        key = {
+            "volume up": 175,
+            "volume down": 174,
+            "mute volume": 173,
+            "toggle mute": 173,
+            "play or pause": 179,
+            "next track": 176,
+            "previous track": 177,
+        }[action.name]
+        user = ctypes.WinDLL("user32")
+        user.keybd_event(key, 0, 0, 0)
+        user.keybd_event(key, 0, 2, 0)
+        return action.name.capitalize() + "."
+    if action.kind == "chrome":
+        args = [chrome(), "--new-window"]
+        if action.profile:
+            if action.profile not in profiles():
+                raise Problem("The selected profile is unavailable.")
+            args.append("--profile-directory=" + action.profile)
+        subprocess.Popen([*args, "about:blank"])
+        return "Opened Chrome."
     if action.kind in {"app", "folder"}:
         if sys.platform != "win32":
             raise Problem("Local app commands require the Windows desktop build.")

@@ -28,6 +28,8 @@ class Preferences(BaseModel):
     profile: str = Field(default="", max_length=64)
     mailbox: Literal["gmail", "outlook"] = "gmail"
     speak: bool = True
+    handsfree: bool = False
+    offline: bool = False
 
 
 def create_app(token, home: Path, port, transport=None, vault=None, desktop=False):
@@ -40,6 +42,17 @@ def create_app(token, home: Path, port, transport=None, vault=None, desktop=Fals
     queue.assistant = assistant
     prefs = home / "desktop.json"
     preferences = Preferences()
+
+    def save_preferences(form):
+        nonlocal preferences
+        temp = prefs.with_suffix(".tmp")
+        try:
+            temp.write_text(form.model_dump_json(), encoding="utf8")
+            temp.replace(prefs)
+        except OSError:
+            raise Problem("Could not save desktop preferences.") from None
+        preferences = form
+
     if assistant:
         try:
             preferences = Preferences.model_validate_json(prefs.read_text(encoding="utf8"))
@@ -48,6 +61,11 @@ def create_app(token, home: Path, port, transport=None, vault=None, desktop=Fals
         assistant.profile = preferences.profile
         assistant.mailbox = preferences.mailbox
         assistant.speak = preferences.speak
+        assistant.enabled = preferences.handsfree
+        assistant.save_voice = lambda enabled: save_preferences(
+            preferences.model_copy(update={"handsfree": enabled})
+        )
+        router.offline = preferences.offline
     initial = vault.load()
     if initial:
         router.routes = build_routes(initial, {})
@@ -107,21 +125,40 @@ def create_app(token, home: Path, port, transport=None, vault=None, desktop=Fals
         return {"profiles": profiles(), "resumes": resumes(), **preferences.model_dump()}
 
     @app.put("/api/preferences")
-    def update_preferences(form: Preferences):
-        nonlocal preferences
+    async def update_preferences(form: Preferences):
         if not assistant or form.profile and form.profile not in profiles():
             raise Problem("The selected desktop profile is unavailable.")
-        temp = prefs.with_suffix(".tmp")
-        try:
-            temp.write_text(form.model_dump_json(), encoding="utf8")
-            temp.replace(prefs)
-        except OSError:
-            raise Problem("Could not save desktop preferences.") from None
-        preferences = form
+        if router.offline != form.offline:
+            idle()
+            assistant.sleep()
+        form = form.model_copy(update={"handsfree": assistant.enabled})
+        save_preferences(form)
+        router.offline = form.offline
         assistant.profile = form.profile
         assistant.mailbox = form.mailbox
         assistant.speak = form.speak
         return {"ok": True}
+
+    @app.post("/api/handsfree")
+    async def handsfree(enabled: bool):
+        if not assistant:
+            raise Problem("Install the Windows tray app for hands-free commands.")
+        assistant.configure(enabled)
+        return {"ok": True}
+
+    @app.post("/api/playback")
+    async def playback(action: Literal["pause", "resume", "next email"]):
+        if assistant:
+            assistant.playback(action)
+        return {"ok": True}
+
+    @app.get("/api/tasks/{uid}/mail/{index}")
+    async def email(uid: str, index: int):
+        items = queue.mail.get(uid, [])
+        if not 0 <= index < len(items):
+            raise Problem("This conversation is no longer in memory.")
+        title, body = items[index]
+        return {"title": title, "body": body}
 
     @app.post("/api/listen")
     async def hear():
@@ -136,8 +173,9 @@ def create_app(token, home: Path, port, transport=None, vault=None, desktop=Fals
 
     @app.post("/api/silence")
     async def silence():
-        if assistant and assistant.speech:
-            assistant.speech.cancel()
+        if assistant:
+            assistant.silence()
+            queue.quiet.update(queue.active)
         return {"ok": True}
 
     @app.post("/api/phone")
@@ -167,6 +205,9 @@ def create_app(token, home: Path, port, transport=None, vault=None, desktop=Fals
             "phone": phone.enabled,
             "desktop": bool(assistant),
             "hotkeys": assistant.keys if assistant else [],
+            "handsfree": assistant.status if assistant else "off",
+            "paused": bool(assistant and assistant.paused),
+            "offline": router.offline,
             "voice_error": assistant.error if assistant else "",
             "listening": assistant.listening if assistant else False,
             "speaking": bool(assistant and assistant.speech and not assistant.speech.done()),
@@ -182,6 +223,8 @@ def create_app(token, home: Path, port, transport=None, vault=None, desktop=Fals
     async def configure(form: Setup):
         idle()
         routes = build_routes(form, router.routes)
+        if assistant:
+            assistant.sleep()
         vault.store(form)
         router.routes = routes
         return {"ok": True}
@@ -189,6 +232,8 @@ def create_app(token, home: Path, port, transport=None, vault=None, desktop=Fals
     @app.delete("/api/providers")
     async def forget():
         idle()
+        if assistant:
+            assistant.sleep()
         vault.store(None)
         router.routes = {}
         return {"ok": True}

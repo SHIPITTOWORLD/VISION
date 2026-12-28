@@ -82,7 +82,7 @@ def read_tree(doc, auto, *, attachments=None):
     rows = []
     fields = []
     in_resume = False
-    while stack and len(rows) < 12:
+    while stack:
         entry, level = stack.pop()
         kind = U.ControlTypeNames.get(entry.CachedControlType, "")
         if level and (kind == "DocumentControl" or entry.CachedIsPassword):
@@ -242,7 +242,7 @@ def native_preview(action, contact, stopped, resume=""):
                         if not matching_page(address(doc), action.url) or stopped.is_set():
                             break
                         if action.kind == "inbox" and rows:
-                            return "Visible inbox previews.\n" + "\n".join(rows[:8])
+                            return "Visible inbox previews.\n" + "\n".join(rows)
                         if action.kind == "application" and (fields or attachments):
                             try:
                                 completed = fill_contact(doc, action.url, fields, contact, stopped)

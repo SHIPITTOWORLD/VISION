@@ -4,11 +4,15 @@ import asyncio
 import ctypes
 import json
 import os
+import re
 import subprocess
 import sys
+import time
+from collections import deque
 from ctypes import wintypes
 from pathlib import Path
 
+from .listener import FOLLOWUP, Microphone
 from .providers import Problem
 from .tasks import Request
 
@@ -131,7 +135,7 @@ async def native(op, text=""):
         creationflags=subprocess.CREATE_NO_WINDOW,
     )
     try:
-        async with asyncio.timeout(300 if op in {"palette", "review"} else 45):
+        async with asyncio.timeout(300 if op in {"palette", "review", "say"} else 45):
             out, err = await proc.communicate(json.dumps(dict(op=op, text=text)).encode())
         if proc.returncode:
             if op == "test":
@@ -164,6 +168,20 @@ class Assistant:
         self.speech = None
         self.interactive = None
         self.modal = asyncio.Lock()
+        self.enabled = False
+        self.ready = False
+        self.mic = None
+        self.worker = None
+        self.deadline = 0
+        self.dialogue = deque(maxlen=10)
+        self.questions = {}
+        self.playlist = deque()
+        self.paused = False
+        self.current = None
+        self.held = deque()
+        self.save_voice = lambda enabled: None
+        self.status_changed = lambda status: None
+        self.generation = 0
 
     def schedule(self, mode):
         if self.loop and not self.loop.is_closed():
@@ -176,33 +194,190 @@ class Assistant:
         return task
 
     def trigger(self, mode):
+        if mode == "toggle":
+            try:
+                self.configure(not self.enabled)
+            except Problem as exc:
+                self.error = str(exc)
+            return
         if mode == "stop":
             for uid in list(self.queue.active):
                 self.queue.stop(uid)
-            for task in list(self.tasks):
-                if task != self.pump:
-                    task.cancel()
+            self.silence()
+            self.sleep()
+            if self.interactive:
+                self.interactive.cancel()
             return
         if not self.interactive or self.interactive.done():
             self.interactive = self.spawn(self.command(mode))
 
-    def say(self, text):
+    @property
+    def status(self):
+        if not self.enabled:
+            return "off"
+        if not self.ready:
+            return "starting"
+        if self.listening:
+            return "muted"
         if self.speech and not self.speech.done():
-            self.speech.cancel()
-        self.speech = self.spawn(self._say(text))
+            return "speaking"
+        return "active" if self.deadline > time.monotonic() else "ready"
 
-    async def _say(self, text):
+    def sync(self):
+        if self.mic:
+            status = self.status
+            self.mic.mode = status if status not in ("off", "starting") else "muted"
+        self.status_changed(self.status)
+
+    def sleep(self):
+        self.deadline = 0
+        self.dialogue.clear()
+        self.questions.clear()
+        self.generation += 1
+        self.sync()
+
+    def configure(self, enabled, save=True):
+        if save:
+            self.save_voice(enabled)
+        self.enabled = enabled
+        self.error = ""
+        if not enabled:
+            if self.mic:
+                self.mic.stopped.set()
+            self.ready = False
+            self.sleep()
+        elif not self.worker or self.worker.done():
+            self.worker = self.spawn(self._listen_loop())
+        self.sync()
+
+    async def _listen_loop(self):
+        loop = asyncio.get_running_loop()
+        while self.enabled:
+            mic = self.mic = Microphone()
+            self.sync()
+
+            def received(mode, text, owner=mic):
+                if not owner.stopped.is_set():
+                    loop.call_soon_threadsafe(self.receive, owner, mode, text)
+
+            try:
+                await asyncio.to_thread(mic.run, received)
+            except Exception:
+                if not mic.stopped.is_set():
+                    self.enabled = False
+                    self.error = "Hands-free stopped. Check microphone access, the recording device and the VISION speech installation."
+            finally:
+                mic.stopped.set()
+                self.ready = False
+                self.mic = None
+                self.sync()
+
+    def receive(self, mic, mode, text):
+        if self.mic is not mic or not self.enabled or mic.stopped.is_set():
+            return
+        if text is None:
+            self.ready = True
+            self.sync()
+            return
+        if self.status != mode:
+            return
+        if mode == "ready":
+            self.sleep()
+        self.deadline = time.monotonic() + FOLLOWUP
+        self.sync()
+        if not text:
+            import winsound
+
+            winsound.MessageBeep()
+            return
         try:
-            await native("say", text[:520])
-        except (OSError, Problem):
+            self.dispatch(text, True)
+        except (OSError, Problem, ValueError) as exc:
+            self.report(exc)
+
+    def silence(self):
+        self.playlist.clear()
+        self.held.clear()
+        self.paused = False
+        self.current = None
+        if self.speech:
+            self.speech.cancel()
+        self.speech = None
+        self.sync()
+
+    def playback(self, command):
+        if command == "resume":
+            if self.paused:
+                self.playlist.extend(self.held)
+                self.held.clear()
+                self.paused = False
+                self.play()
+            return
+        if command == "pause":
+            if self.paused or not (self.current or self.playlist):
+                return
+            if self.current:
+                self.held.append(self.current)
+            self.held.extend(self.playlist)
+            self.playlist.clear()
+            self.paused = True
+        elif command == "next email":
+            upcoming = self.held if self.paused else self.playlist
+            item = self.current or (upcoming[0] if upcoming else None)
+            if not item or item[1] is None:
+                return
+            while upcoming and upcoming[0][1] == item[1]:
+                upcoming.popleft()
+            if self.paused:
+                self.playback("resume")
+                return
+        if self.speech:
+            self.speech.cancel()
+        self.speech = self.current = None
+        self.play()
+
+    def say(self, text, mail=None):
+        # Preserve all characters. Bound the duration of a single interruptible utterance.
+        text = text.strip()
+        while text:
+            at = len(text)
+            if at > 1150:
+                at = max(text.rfind(". ", 0, 1150), text.rfind("\n", 0, 1150)) + 1
+                if at < 350:
+                    at = text.rfind(" ", 0, 1150)
+                if at <= 0:
+                    at = 1150
+            output = self.held if self.paused and mail is not None else self.playlist
+            output.append((text[:at], mail))
+            text = text[at:].lstrip()
+        self.play()
+
+    def play(self):
+        if self.playlist and (not self.speech or self.speech.done()):
+            self.speech = self.spawn(self._speak())
+        self.sync()
+
+    async def _speak(self):
+        try:
+            while self.playlist:
+                self.current = self.playlist.popleft()
+                await native("say", self.current[0])
+        except (Problem, OSError):
+            self.playlist.clear()
             self.error = "Windows couldn't play speech. Check the installed voice and audio output."
+        finally:
+            if self.speech is asyncio.current_task():
+                self.speech = self.current = None
+                if self.deadline:
+                    self.deadline = time.monotonic() + FOLLOWUP
+                self.sync()
 
     async def hear(self):
         if self.listening:
             raise Problem("Already listening.")
-        if self.speech and not self.speech.done():
-            self.speech.cancel()
+        self.silence()
         self.listening = True
+        self.sync()
         try:
             text = await native("listen")
             if not text:
@@ -210,39 +385,91 @@ class Assistant:
             return text
         finally:
             self.listening = False
+            self.sync()
+
+    def dispatch(self, prompt, voice):
+        words = prompt.lower().strip(" .!?")
+        if words == "stop reading":
+            for uid in list(self.queue.mail):
+                self.queue.stop(uid)
+            self.silence()
+            return
+        if words in ("stop", "stop task", "stop all tasks", "vision stop"):
+            self.trigger("stop")
+            return
+        if words in ("pause", "resume", "next email"):
+            self.playback(words)
+            return
+        if words in ("stop listening", "turn off hands free"):
+            self.configure(False)
+            self.queue.quiet.update(self.queue.active)
+            self.silence()
+            return
+        if words in ("go to sleep", "end conversation", "forget our conversation"):
+            self.queue.quiet.update(self.queue.active)
+            self.sleep()
+            self.silence()
+            return
+        if words in ("what are you doing", "what's running", "task status", "status"):
+            running = [job for job in self.queue.history() if job["id"] in self.queue.active]
+            self.say(
+                " ".join(
+                    f"{job['mode']} task, {job['state']}, {job['steps']} steps." for job in running
+                )
+                or "No tasks are running."
+            )
+            return
+        kind = "auto"
+        if re.match(r"^(?:in (?:the )?(?:virtual desktop|virtual machine)|in noca)\b", words):
+            kind = "vm"
+        elif words.startswith(("on my computer ", "on my pc ", "on my desktop ")):
+            kind = "windows"
+        req = Request(
+            mode=kind,
+            prompt=prompt,
+            target="Desktop" if kind == "windows" else "",
+            profile=self.profile,
+            mailbox=self.mailbox,
+            approval="task",
+            speak=self.speak or voice,
+        )
+        if voice and self.deadline <= time.monotonic():
+            self.sleep()
+        if voice:
+            self.deadline = time.monotonic() + FOLLOWUP
+        uid = self.queue.submit(req, dialogue=list(self.dialogue) if voice else None)
+        if voice:
+            self.questions[uid] = self.generation
+        self.sync()
+
+    def complete(self, job):
+        if self.questions.pop(job["id"], None) != self.generation:
+            return
+        if job["mode"] == "ask" and job["state"] == "done":
+            self.dialogue.append((job["prompt"][:1600], job["result"][:3000]))
+        if self.deadline:
+            self.deadline = time.monotonic() + FOLLOWUP
+        self.sync()
+
+    def report(self, exc):
+        self.error = (
+            str(exc)
+            if isinstance(exc, Problem)
+            else "I couldn't start the command. Check your Windows settings."
+        )
+        self.say(self.error)
 
     async def command(self, mode):
         self.error = ""
         try:
             prompt = "::listen" if mode == "listen" else await native("palette")
-            if prompt == "::listen":
+            voice = prompt == "::listen"
+            if voice:
                 prompt = await self.hear()
-            if not prompt:
-                return
-            if prompt.lower().strip(" .!") in (
-                "stop",
-                "stop task",
-                "stop all tasks",
-                "vision stop",
-            ):
-                self.trigger("stop")
-                return
-            req = Request(
-                mode="auto",
-                prompt=prompt,
-                profile=self.profile,
-                mailbox=self.mailbox,
-                approval="task",
-                speak=self.speak or mode == "listen",
-            )
-            self.queue.submit(req)
+            if prompt:
+                self.dispatch(prompt, voice)
         except (OSError, Problem, ValueError) as exc:
-            self.error = (
-                str(exc)
-                if isinstance(exc, Problem)
-                else "I couldn't start the command. Check your Windows settings."
-            )
-            self.say(self.error)
+            self.report(exc)
 
     def review(self, job, ticket, label, decision):
         async def run():
@@ -280,6 +507,8 @@ class Assistant:
                 while user.PeekMessageW(ctypes.byref(msg), None, 0x0312, 0x0312, 1):
                     if msg.wParam in bound:
                         self.trigger(modes[msg.wParam][0])
+                if self.mic and self.mic.mode != self.status:
+                    self.sync()
                 await asyncio.sleep(0.08)
         finally:
             for i in bound:
@@ -290,8 +519,11 @@ class Assistant:
         if sys.platform == "win32":
             self.loop = asyncio.get_running_loop()
             self.pump = self.spawn(self.hotkeys())
+            if self.enabled:
+                self.configure(True, save=False)
 
     async def close(self):
+        self.configure(False, save=False)
         self.queue.assistant = None
         self.loop = None
         tasks = list(self.tasks)

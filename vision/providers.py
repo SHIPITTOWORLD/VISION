@@ -11,7 +11,7 @@ from email.utils import parsedate_to_datetime
 from typing import Literal
 
 import httpx
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 
 from .engines.noca.audit import RETRYABLE_STATUS
 from .engines.openultron.local import local_payload
@@ -80,9 +80,15 @@ class Entry(BaseModel):
 
 class Setup(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    providers: dict[Provider, Entry] = Field(min_length=1)
+    providers: dict[Provider, Entry]
     remember: bool = False
     ollama: str = Field(default="", pattern=r"^[a-zA-Z0-9_.:/-]{0,128}$")
+
+    @model_validator(mode="after")
+    def require_route(self):
+        if not self.providers and not self.ollama:
+            raise ValueError("Configure an installed model or one API key.")
+        return self
 
 
 class Vault:
@@ -295,6 +301,7 @@ class Router:
         self.client = client
         self.routes = routes or {}
         self.lock = asyncio.Lock()
+        self.offline = False
 
     def secrets(self):
         return [r.key for r in self.routes.values() if r.key]
@@ -308,7 +315,8 @@ class Router:
                 eligible = [
                     r
                     for r in choices
-                    if not (screenshot and r.name == "deepseek")
+                    if (not self.offline or r.name == "ollama")
+                    and not (screenshot and r.name == "deepseek")
                     and not r.blocked
                     and r.name not in rejected
                     and (not r.metered or budget.paid_calls < budget.paid_limit)
@@ -324,15 +332,18 @@ class Router:
                         budget.paid_calls += 1
                     route.calls += 1
                     event("running", f"Request sent to {route.service.title}", route.name)
-                    result = await self._request(route, instructions, prompt, screenshot)
-                    if result:
-                        return result
-                    if not route.until and not route.blocked:
-                        rejected.add(route.name)
-                    event("running", f"{route.service.title} · {route.issue}", route.name)
-                    continue
-                wake = min(r.until for r in eligible)
-                event("waiting", "Waiting for provider capacity", None, wake)
+                else:
+                    wake = min(r.until for r in eligible)
+                    event("waiting", "Waiting for provider capacity", None, wake)
+            # Reservation and accounting are atomic. A slow job must not block a spoken question.
+            if route:
+                result = await self._request(route, instructions, prompt, screenshot)
+                if result:
+                    return result
+                if not route.until and not route.blocked:
+                    rejected.add(route.name)
+                event("running", f"{route.service.title} · {route.issue}", route.name)
+                continue
             await asyncio.sleep(max(0.05, wake - time.time()))
 
     async def _request(self, route, instructions, prompt, screenshot):

@@ -994,3 +994,25 @@ summary {
     padding: 5px;
   }
 }
+
+#voiceBar {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  max-width: 100%;
+  padding: 15px 2.1vw;
+  border-bottom: 1px solid #233947;
+  background: #0b1c27;
+}
+#voiceBar div { display: grid; gap: 4px; }
+#voiceBar strong { font-size: 14px; }
+#voiceBar small, #voiceBar label { color: #a6bdcc; font-size: 13px; }
+#voiceBar label { display: flex; align-items: center; gap: 8px; margin-left: auto; white-space: nowrap; }
+#handsfree { white-space: nowrap; }
+#handsfree[aria-pressed="true"] { background: #77dfcf; border-color: #77dfcf; color: #071924; }
+#mailWarning { font-size: 13px; color: #ffd298; padding: 0 18px; }
+.mailBody { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 55vh; overflow: auto; }
+@media(max-width: 850px) {
+  #voiceBar,header,header>.flex { flex-wrap: wrap; height: auto; gap: 10px; }
+  #voiceBar div { order: 3; width: 100%; }
+}

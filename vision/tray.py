@@ -33,18 +33,35 @@ def serve(server, sock, link):
 
         return launch
 
+    assistant = server.config.app.state.assistant
     icon = pystray.Icon(
         "VISION",
         Image.open(Path(__file__).parent / "static" / "vision.ico"),
         "VISION",
         menu=pystray.Menu(
             pystray.MenuItem("Quick command", command("palette"), default=True),
+            pystray.MenuItem(
+                "Listen for Hey Vision", command("toggle"), checked=lambda _: assistant.enabled
+            ),
             pystray.MenuItem("Listen once", command("listen")),
             pystray.MenuItem("Stop all tasks", command("stop")),
             pystray.MenuItem("Open workspace", show),
             pystray.MenuItem("Quit VISION", quit_app),
         ),
     )
+
+    def status(mode):
+        icon.title = "VISION · " + {
+            "off": "Hands-free off",
+            "starting": "Starting microphone",
+            "ready": "Listening for Hey Vision",
+            "muted": "Listening once",
+            "active": "Listening for a follow-up",
+            "speaking": "Speaking",
+        }.get(mode, "Ready")
+        icon.update_menu()
+
+    assistant.status_changed = status
     icon.run_detached()
     threading.Thread(target=activate, daemon=True).start()
     threading.Timer(0.75, show).start()

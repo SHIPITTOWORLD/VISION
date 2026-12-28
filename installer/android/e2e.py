@@ -107,7 +107,7 @@ def run(apk):
     time.sleep(35)  # allow WebView and the default launcher to finish first boot
     print(adb("install", "-r", apk))
     package = shell("dumpsys", "package", PACKAGE)
-    assert "versionName=0.4.0" in package and "PilotService" in package
+    assert "versionName=0.5.0" in package and "PilotService" in package
     launch()
     capture("onboarding")
     find("AI key")
@@ -131,15 +131,21 @@ def run(apk):
     shell("input", "keyevent", "66")
     find("Your battery is at", tap=False)
     capture("battery")
+    launch()
+    find("Settings")
+    find("AI and keys", tap=False)
+    find("Voice and language", scroll=True)
+    find("Hands-free", tap=False, scroll=True)
+    capture("hands-free")
     print("Native command returned a battery reading with paid inference off.", flush=True)
     print(adb("uninstall", PACKAGE))
     print(adb("install", "previous.apk"))
     print(adb("install", "-r", apk))
     launch()
-    assert "versionName=0.4.0" in shell("dumpsys", "package", PACKAGE)
+    assert "versionName=0.5.0" in shell("dumpsys", "package", PACKAGE)
     find("AI key", tap=False)
     capture("upgrade")
-    print("Upgrade from signed 0.3.0 passed.", flush=True)
+    print("Upgrade from signed 0.4.0 passed.", flush=True)
 
 
 if __name__ == "__main__":

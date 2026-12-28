@@ -16,6 +16,7 @@ if (-not $emulator.WaitForExit(30000)) {
     throw "Bundled QEMU failed to start. Check the packaged runtime libraries."
 }
 if ($emulator.ExitCode) { throw "QEMU exited with code $($emulator.ExitCode)" }
+& "$PSScriptRoot\speech.ps1"
 uv python install 3.12 --no-bin
 $python = uv python find --managed-python --no-project 3.12
 $homeDir = Split-Path $python

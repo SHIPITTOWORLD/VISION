@@ -1,6 +1,6 @@
 [project]
 name = "vision-computer"
-version = "0.4.0"
+version = "0.5.0"
 description = "Local task queue and approval console for browser and desktop agents"
 requires-python = ">=3.11"
 readme = "README.md"
@@ -16,6 +16,8 @@ dependencies = [
     "pillow>=11,<14; sys_platform == 'win32'",
     "uiautomation>=2.0.20,<3; sys_platform == 'win32'",
     "qrcode>=8.2,<9",
+    "vosk==0.3.45 ; sys_platform == 'win32'",
+    "sounddevice>=0.5,<0.6 ; sys_platform == 'win32'",
 ]
 
 [project.scripts]

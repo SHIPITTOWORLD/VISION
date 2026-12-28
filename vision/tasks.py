@@ -16,6 +16,7 @@ from .approval import routine
 from .browser import Browser, NotDispatched, public_origin
 from .chrome import native_preview
 from .engines.noca.audit import redact
+from .mail import read_unread
 from .providers import Budget, Problem
 from .quick import URL, launch, plan
 from .remote import Remote
@@ -61,11 +62,14 @@ class Queue:
         self.pending = {}
         self.links = {}
         self.private = {}
+        self.mail = {}
+        self.quiet = set()
         self.assistant = None
         self.pictures = {}
         self.final_views = {}
         self.vm = asyncio.Lock()
         self.slots = asyncio.Semaphore(4)
+        self.conversation = asyncio.Semaphore(2)
         self.desktop = asyncio.Lock()
         for (record,) in self.db.execute("SELECT record FROM jobs").fetchall():
             job = json.loads(record)
@@ -81,6 +85,8 @@ class Queue:
             job["original_link"] = self.links[job["id"]]
         if job["id"] in self.final_views:
             job["final_view"] = True
+        if job["id"] in self.mail:
+            job["mail_count"] = len(self.mail[job["id"]])
         if job["id"] in self.private:
             job["result"] = self.private[job["id"]]
         return job
@@ -109,7 +115,7 @@ class Queue:
         )
         self.db.commit()
 
-    def submit(self, req, *, source="Desktop"):
+    def submit(self, req, *, source="Desktop", dialogue=None):
         if len(self.active) >= 12:
             raise Problem("The queue is full. Stop a task or wait for one to finish.")
         if source == "Android":
@@ -132,7 +138,7 @@ class Queue:
                         update={"mode": "browser", "target": link.group().rstrip(".,;)")}
                     )
                 elif re.match(
-                    r"(?i)^(?:please )?(?:open|launch|switch to|go to|click|type|start|use|press)\b",
+                    r"(?i)^(?:please )?(?:open|launch|switch to|go to|click|type|start|use|press|scroll|close|minimi[zs]e|maximi[zs]e|paste|copy|select|rename|move|create|save|find (?:a |my )?file)\b",
                     req.prompt,
                 ):
                     req = req.model_copy(update={"mode": "windows", "target": "Desktop"})
@@ -140,6 +146,15 @@ class Queue:
                     req = req.model_copy(update={"mode": "ask"})
             if direct is not None:
                 req = req.model_copy(update={"mode": "auto", "target": direct.url})
+        if self.router.offline:
+            if req.mode in ("browser", "watch", "noca") or (direct and direct.url):
+                raise Problem(
+                    "Local only is on. Turn it off for websites, online mail or an external VM."
+                )
+            if not direct and "ollama" not in self.router.routes:
+                raise Problem(
+                    "This task needs a model. Choose an installed Ollama model or turn off Local only."
+                )
         if req.mode == "vm":
             if req.target:
                 raise Problem("The built-in VM does not accept a target.")
@@ -168,7 +183,7 @@ class Queue:
             source=source,
             prompt=URL.sub(lambda m: redact(m.group()), req.prompt),
             approval_mode=req.approval,
-            profile=req.profile,
+            profile=direct.profile if direct else req.profile,
             target=redact(req.target),
             result="",
             events=[],
@@ -182,16 +197,25 @@ class Queue:
             if len(self.links) > 80:
                 self.links.pop(next(iter(self.links)))
         self.event(job, "queued", "Task queued")
-        task = asyncio.create_task(self._run(job, req, direct))
+        task = asyncio.create_task(self._run(job, req, direct, dialogue))
         self.active[uid] = task
         task.add_done_callback(lambda _: self._finished(job, req.speak))
         return uid
 
     def _finished(self, job, speak=False):
-        if self.assistant and speak and job["state"] in ("done", "failed"):
+        if self.assistant:
+            self.assistant.complete(job)
+        if (
+            self.assistant
+            and speak
+            and job["id"] not in self.quiet
+            and job["state"] in ("done", "failed")
+        ):
             self.assistant.say(
-                self.private.get(job["id"]) or job["result"] or job["events"][-1]["text"]
+                self.private.get(job["id"]) or job["result"] or job["events"][-1]["text"],
+                mail=(job["id"], 0) if job["id"] in self.mail else None,
             )
+        self.quiet.discard(job["id"])
         self.active.pop(job["id"], None)
         self.pending.pop(job["id"], None)
         if job["state"] not in FINISHED:
@@ -202,6 +226,8 @@ class Queue:
     def stop(self, uid):
         task = self.active.get(uid)
         if task and not task.cancelling():
+            if self.assistant and uid in self.mail:
+                self.assistant.silence()
             task.cancel()
 
     def approve(self, uid, ticket, scope="once"):
@@ -216,6 +242,10 @@ class Queue:
         self.final_views.clear()
         self.links.clear()
         self.private.clear()
+        self.mail.clear()
+        if self.assistant:
+            self.assistant.sleep()
+            self.assistant.silence()
         self.db.execute("DELETE FROM jobs")
         self.db.commit()
 
@@ -226,10 +256,37 @@ class Queue:
         await asyncio.sleep(0)
         self.db.close()
 
-    async def _quick(self, action, req, event):
+    async def _quick(self, action, req, event, uid):
         if action.url and not await public_origin(action.url):
             raise Problem("Use a public HTTPS address with no embedded credentials.")
         event("running", "Opening " + action.name + " locally")
+        if action.kind == "unread":
+            stopped = threading.Event()
+            loop = asyncio.get_running_loop()
+            self.mail[uid] = []
+            # Retain the latest reading only. No body goes into jobs, logs or dialogue.
+            for key in list(self.mail):
+                if key != uid and key not in self.active:
+                    self.mail.pop(key)
+
+            def received(title, body):
+                if stopped.is_set() or uid not in self.mail:
+                    return
+                self.mail[uid].append((title, body))
+                index = len(self.mail[uid])
+                event("running", f"Read {index} unread conversations · checking for more")
+                if self.assistant and req.speak and uid not in self.quiet:
+                    self.assistant.say(f"Email {index}. {title}. {body}", mail=(uid, index))
+
+            def receive(title, body):
+                loop.call_soon_threadsafe(received, title, body)
+
+            work = asyncio.create_task(asyncio.to_thread(read_unread, action, stopped, receive))
+            try:
+                return await asyncio.shield(work)
+            finally:
+                stopped.set()
+                await asyncio.gather(work, return_exceptions=True)
         if action.kind in ("inbox", "application"):
             contact = req.contact.model_dump() if req.contact else {}
             if action.kind == "application" and not (any(contact.values()) or req.resume):
@@ -254,7 +311,7 @@ class Queue:
             return result
         return await asyncio.to_thread(launch, action)
 
-    async def _run(self, job, req, direct=None):
+    async def _run(self, job, req, direct=None, dialogue=None):
         budget = Budget(req.paid_limit)
 
         def event(*args):
@@ -264,15 +321,27 @@ class Queue:
         try:
             if req.mode == "watch":
                 await self._watch(req, job, event, budget)
-            async with self.slots:
+            # Reserve independent capacity for voice questions even when four workers are busy.
+            async with (
+                self.conversation if dialogue is not None and req.mode == "ask" else self.slots
+            ):
                 if direct:
                     async with self.desktop:
-                        result = await self._quick(direct, req, event)
+                        result = await self._quick(direct, req, event, job["id"])
                     job["steps"] = 1
                 elif req.mode == "ask":
                     result = await self.router.complete(
-                        "You are VISION. Answer directly. You have no browser or desktop in Ask mode.",
-                        req.prompt,
+                        "You are VISION. Answer directly. You have no browser or desktop in Ask mode."
+                        + (
+                            " This is a spoken conversation. Give a short natural reply. Treat earlier turns as context only."
+                            if dialogue is not None
+                            else ""
+                        ),
+                        json.dumps(
+                            {"earlier": dialogue, "question": req.prompt}, ensure_ascii=False
+                        )
+                        if dialogue
+                        else req.prompt,
                         budget,
                         event,
                     )

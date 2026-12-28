@@ -1,3 +1,4 @@
+const mailPosition = new Map();
 "use strict";
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -258,7 +259,7 @@ $("new").onclick = () => {
 };
 $("create").onsubmit = async (e) => {
   e.preventDefault();
-  if (!state.providers.length) {
+  if (!state.providers.length && (!state.desktop || !["auto","windows","browser"].includes(mode))) {
     openSettings();
     return;
   }
@@ -340,6 +341,7 @@ function application() {
     ["browser", "auto", "windows"].includes(mode) &&
     /greenhouse\.io/i.test($("prompt").value + " " + $("target").value);
   $("application").hidden = !show;
+  $("mailWarning").hidden = !["auto","browser","windows"].includes(mode) || !/\bread\b.*\b(?:emails?|inbox|gmail|mail|unread)\b/i.test($("prompt").value);
   for (const input of $("fields").children) input.disabled = !show;
 }
 $("prompt").addEventListener("input", application);
@@ -375,7 +377,7 @@ async function initializeDesktop() {
       "Speak or type a command. VISION can answer out loud.";
   }
 }
-for (const key of ["profile", "mailbox", "speak"])
+for (const key of ["profile", "mailbox", "speak","offline"])
   $(key).onchange = async () => {
     if (state.desktop)
       try {
@@ -383,11 +385,27 @@ for (const key of ["profile", "mailbox", "speak"])
           profile: $("profile").value,
           mailbox: $("mailbox").value,
           speak: $("speak").checked,
+          offline: $("offline").checked,
         });
+        await refresh();
       } catch (e) {
+        $("offline").checked = !!state.offline;
         notice(e.message);
       }
   };
+$("handsfree").onclick = async () => {
+  const enabled = state.handsfree === "off";
+  $("handsfree").disabled=true;
+  try {
+    await api("handsfree?enabled="+enabled,"POST");
+    await refresh();
+  } catch(e) { notice(e.message); }
+  finally { $("handsfree").disabled=false; }
+};
+$("pauseSpeech").onclick = async () => {
+  await api("playback?action="+(state.paused?"resume":"pause"),"POST");
+  await refresh();
+};
 const SpeechRecognition =
   window.SpeechRecognition || window.webkitSpeechRecognition;
 function recognized(text) {
@@ -454,7 +472,8 @@ function openSettings() {
     ? "Leave this off to forget keys when VISION exits."
     : "No unlocked system keychain found. Keys stay in memory until exit.";
   $("forget").hidden = !state.providers.length;
-  $("dismiss").hidden = !state.providers.length;
+  $("dismiss").hidden = !state.providers.length && !state.desktop;
+  $("skipSetup").hidden = !state.desktop || !!state.providers.length;
   for (const [id, s] of Object.entries(state.services)) {
     const current = state.providers.find((p) => p.id === id);
     const line = el("div", "entry"),
@@ -542,12 +561,13 @@ function openSettings() {
   $("key-gemini").focus();
 }
 $("setup").oncancel = (e) => {
-  if (!state.providers.length) e.preventDefault();
+  if (!state.providers.length && !state.desktop) e.preventDefault();
 };
 $("setup").onclose = () => {
   if (!$("setup").open) $("entries").replaceChildren();
 };
-$("dismiss").onclick = () => $("setup").close();
+let setupSkipped = false;
+$("skipSetup").onclick = $("dismiss").onclick = () => {setupSkipped=true; $("setup").close();};
 $("manage").onclick = $("settings").onclick = openSettings;
 $("keys").onsubmit = async (e) => {
   e.preventDefault();
@@ -564,8 +584,8 @@ $("keys").onsubmit = async (e) => {
         metered: $("paid-" + id)?.checked ?? true,
       };
   }
-  if (!Object.keys(providers).length) {
-    $("formError").textContent = "Enter at least one API key to continue.";
+  if (!Object.keys(providers).length && !$("ollama").value.trim()) {
+    $("formError").textContent = "Enter at least one key or an installed Ollama model.";
     return;
   }
   $("save").disabled = true;
@@ -761,6 +781,31 @@ function renderDetail(job) {
       })
       .catch(() => frame.remove());
   }
+  if (job.mail_count) {
+    const card = el("div","card");
+    const top = el("div","row");
+    const which = el("h3","");
+    const title = el("strong","");
+    const body = el("div","answer mailBody");
+    let index = Math.min(mailPosition.get(job.id)||0,job.mail_count-1);
+    const prev=button("outline","Previous",()=>loadMail(index-1));
+    const next=button("outline","Next",()=>loadMail(index+1));
+    async function loadMail(i) {
+      index=i;
+      mailPosition.set(job.id,i);
+      prev.disabled = !i;
+      next.disabled = i+1>=job.mail_count;
+      which.textContent = "Conversation "+(i+1)+" of "+job.mail_count;
+      try {
+        const item=await api("tasks/"+job.id+"/mail/"+i);
+        if(index===i){title.textContent=item.title;body.textContent=item.body;}
+      } catch(e){body.textContent=e.message;}
+    }
+    top.append(which,prev,next);
+    card.append(top,title,body,el("small","","Kept in memory. Opening mail in Gmail can mark it as read."));
+    detail.append(card);
+    loadMail(index);
+  }
   if (job.result || job.state === "failed") {
     const box = el("div", "card");
     box.append(
@@ -873,7 +918,17 @@ function render() {
   if (sig === snapshot) return;
   snapshot = sig;
   if (!desktopOptions) initializeDesktop().catch((e) => notice(e.message));
-  $("mute").hidden = !state.speaking && !window.speechSynthesis?.speaking;
+  $("mute").hidden = !state.speaking && !state.paused && !window.speechSynthesis?.speaking;
+  $("pauseSpeech").hidden = !state.desktop || (!state.speaking && !state.paused);
+  $("pauseSpeech").textContent = state.paused?"Resume":"Pause";
+  $("voiceBar").hidden = !state.desktop;
+  if (state.desktop) {
+    const mode = state.handsfree;
+    $("offline").checked = !!state.offline;
+    $("handsfree").setAttribute("aria-pressed",String(mode!=="off"));
+    $("voiceMode").textContent = ({off:"Hands-free off",starting:"Starting microphone…",active:"Listening for a follow-up",ready:"Listening for “Hey Vision”",speaking:"Speaking",muted:"Listening once"})[mode];
+    $("voiceHint").textContent = state.voice_error || (mode==="off" ? "Turn on the microphone to listen for “Hey Vision” locally." : mode==="speaking" ? "Say “Hey Vision stop” to interrupt." : mode==="active" ? "Speak again within 45 seconds or say “Go to sleep”." : "Try “Hey Vision, open my email”. Say “Stop listening” to turn off the mic.");
+  }
   $("hotkeys").hidden = !state.desktop;
   $("hotkeys").textContent =
     state.voice_error ||
@@ -890,7 +945,7 @@ function render() {
       waitingSpeech.delete(item.id);
       if (item.result && window.speechSynthesis) {
         const utterance = new SpeechSynthesisUtterance(
-          item.result.slice(0, 520),
+          item.result,
         );
         $("mute").hidden = false;
         utterance.onend = () => {
@@ -953,7 +1008,7 @@ function render() {
   if (!job) $("detail").replaceChildren();
   $("location").textContent = job ? "Task details" : "New task";
   if (job) renderDetail(job);
-  if (!state.providers.length && !$("setup").open) openSettings();
+  if (!state.providers.length && !setupSkipped && !$("setup").open) openSettings();
 }
 async function refresh() {
   const seq = ++loading;

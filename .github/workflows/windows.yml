@@ -107,6 +107,12 @@ jobs:
           if ($LASTEXITCODE) { throw 'Windows Chrome test failed' }
           & "$app\runtime\python.exe" -I tests/integration/voice.py
           if ($LASTEXITCODE) { throw 'Windows speech test failed' }
+          & "$app\runtime\python.exe" -I tests/integration/wake.py
+          if ($LASTEXITCODE) { throw 'Offline wake recognition failed' }
+          & "$app\runtime\python.exe" -I tests/integration/mail_live.py
+          if ($LASTEXITCODE) { throw 'Chrome unread navigation failed' }
+          & "$app\runtime\python.exe" -I tests/integration/shortcut.py
+          if ($LASTEXITCODE) { throw 'Global shortcut failed' }
           $env:VISION_HOME = "$env:RUNNER_TEMP\vision-e2e"
           $env:VISION_E2E_OUT = (New-Item -Type Directory -Path "$env:RUNNER_TEMP\vm-screens" -Force).FullName
           & "$app\runtime\python.exe" -I installer/windows/e2e.py

@@ -1,0 +1,63 @@
+"""Exercise the bundled microphone decoder with real Windows-synthesized PCM."""
+
+import subprocess
+import sys
+import wave
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import sounddevice
+import vosk
+
+from vision.listener import MODEL, Decoder
+
+
+def test():
+    path = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(sys.executable).resolve().parent.parent
+    vosk.SetLogLevel(-1)
+    print("PortAudio", sounddevice.get_portaudio_version())
+    model = vosk.Model(str(path / MODEL))
+    with TemporaryDirectory() as work:
+        subprocess.run(
+            [
+                "powershell.exe",
+                "-NoProfile",
+                "-Command",
+                """
+        Add-Type -AssemblyName System.Speech
+        $s=New-Object System.Speech.Synthesis.SpeechSynthesizer
+        $i=0
+        foreach($sentence in 'Hey Vision', 'Hey Vision open my email', 'open calculator', 'the weather is sunny', 'Hey Vision stop') {
+          $s.SetOutputToWaveFile((Join-Path $pwd "$i.wav"))
+          $s.Speak($sentence)
+          $s.SetOutputToNull()
+          $i++
+        }
+        $s.Dispose()
+        """,
+            ],
+            cwd=work,
+            check=True,
+        )
+        results = []
+        for i, mode in enumerate(["ready", "ready", "active", "ready", "speaking"]):
+            with wave.open(str(Path(work) / f"{i}.wav")) as sound:
+                rate = sound.getframerate()
+                assert sound.getnchannels() == 1 and sound.getsampwidth() == 2
+                audio = sound.readframes(sound.getnframes()) + bytes(rate * 4)
+                decoder = Decoder(model, rate)
+                step = rate // 5
+                for start in range(0, len(audio), step):
+                    result = decoder.feed(audio[start : start + step], mode)
+                    if result is not None:
+                        break
+                results.append(result)
+        print("Offline fixture results", results, flush=True)
+        assert results[0] == "" and results[3] is None
+        assert results[1] and "open" in results[1]
+        assert results[2] and "calculator" in results[2]
+        assert results[4] == "stop"
+
+
+if __name__ == "__main__":
+    test()

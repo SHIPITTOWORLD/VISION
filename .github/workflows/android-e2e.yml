@@ -1,7 +1,7 @@
 name: Android release test
 on:
   push:
-    branches: ['release-staging/v0.4.0']
+    branches: ['release-staging/v0.5.0']
     paths: ["installer/android/**", ".github/workflows/android-e2e.yml", "*.apk"]
   workflow_dispatch:
 permissions:
@@ -16,12 +16,12 @@ jobs:
           persist-credentials: false
       - name: Prepare signed packages
         run: |
-          curl -fLsS --retry 3 https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.3.0/VISION-0.3.0-x64-arm64.apk -o previous.apk
-          echo "a445f89781b899d73b6ec13ffa9aba2650d782ec7eb7a690c6900beb2bda33c5  previous.apk" | sha256sum -c
-          if [ ! -f VISION-0.4.0-x64-arm64.apk ]; then
-            curl -fLsS https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.4.0/VISION-0.4.0-x64-arm64.apk -o VISION-0.4.0-x64-arm64.apk
+          curl -fLsS --retry 3 https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.4.0/VISION-0.4.0-x64-arm64.apk -o previous.apk
+          echo "4fa81c73a3707817a1d1d4bab45957c1b6763401022641c83977a2ff4a2e145e  previous.apk" | sha256sum -c
+          if [ ! -f VISION-0.5.0-x64-arm64.apk ]; then
+            curl -fLsS https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.5.0/VISION-0.5.0-x64-arm64.apk -o VISION-0.5.0-x64-arm64.apk
           fi
-          echo "4fa81c73a3707817a1d1d4bab45957c1b6763401022641c83977a2ff4a2e145e  VISION-0.4.0-x64-arm64.apk" | sha256sum -c
+          echo "b6bd3363f266f75127f8347e325d2078cf3dc8dea3bd5ff3f9c37c2bf8c51752  VISION-0.5.0-x64-arm64.apk" | sha256sum -c
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
@@ -35,7 +35,7 @@ jobs:
           ram-size: 4096M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: python3 installer/android/e2e.py VISION-0.4.0-x64-arm64.apk
+          script: python3 installer/android/e2e.py VISION-0.5.0-x64-arm64.apk
       - if: always()
         uses: actions/upload-artifact@v4
         with:

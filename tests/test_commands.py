@@ -34,8 +34,10 @@ def test_quick_commands_choose_exact_profiles():
     assert plan("auto", "Delete my emails") is None
     with pytest.raises(Problem, match="profile"):
         plan("auto", "Open my emails in Missing Chrome", known=PROFILES)
-    with pytest.raises(Problem, match="profile"):
-        plan("auto", "open my email in August Chrome", selected="Default", known=PROFILES)
+    assert (
+        plan("auto", "open my email in August Chrome", selected="Default", known=PROFILES).profile
+        == "Profile 3"
+    )
     with pytest.raises(Problem, match="profile"):
         plan(
             "auto",
@@ -92,7 +94,7 @@ async def test_mail_uses_no_cloud_calls_and_never_saves_rows(tmp_path, monkeypat
     r.routes.clear()
     queue = Queue(r, tmp_path / "db")
     try:
-        for text in ["Open my emails", "read my emails"]:
+        for text in ["Open my emails", "read my email previews"]:
             uid = queue.submit(Request(mode="auto", prompt=text, approval="task"))
             await queue.active[uid]
             assert queue.history()[0]["state"] == "done"
