@@ -19,9 +19,15 @@ The source tree includes [OpenUltron](../platforms/openultron/) and [NOCA](../pl
 
 The broader OpenUltron Python backend, NOCA research agents, evaluation harnesses and other development tools remain available in source. The Windows installer runs VISION's queue. It does not automatically install or run every upstream service. Build scripts and runtime dependencies are listed in [builds](builds.md) and [pyproject.toml](../pyproject.toml).
 
+## Voice and mail
+
+[The Windows worker](../vision/listener.py) feeds microphone audio to a local English Vosk decoder. It discards non-wake speech outside a conversation. During playback it recognizes only a small set of wake-prefixed interruption commands. The voice session holds up to ten spoken Ask exchanges, separate from the local history database. New voice questions can run while other providers respond. The router reserves the paid request count before network I/O.
+
+[The Gmail reader](../vision/mail.py) checks the new Chrome window, foreground focus, executable and Gmail unread-search route before interacting. It opens a result, reads accessible conversation text, uses Back and follows Older across pages. A change of focus stops the scan. Message text is served in memory through the authenticated local task endpoint. Only progress counts and status go into the task record. Gmail can mark conversations read and hide or clip text.
+
 ## Execution loop
 
-1. [The server](../vision/server.py) accepts a local authenticated task. [The queue](../vision/tasks.py) keeps up to 12 active tasks, limits concurrent work to four slots and serializes Windows input. [Desktop shortcuts](../vision/quick.py) run recognized commands locally. [The Windows assistant](../vision/assistant.py) handles global shortcuts, speech and the native review window. [Chrome integration](../vision/chrome.py) uses Windows accessibility in a newly opened window. Phone tasks cannot invoke these shortcuts.
+1. [The server](../vision/server.py) accepts a local authenticated task. [The queue](../vision/tasks.py) keeps up to 12 active tasks, uses four general slots plus two for spoken questions and serializes Windows input. [Desktop shortcuts](../vision/quick.py) run recognized commands locally. [The Windows assistant](../vision/assistant.py) handles global shortcuts, speech and the native review window. [Chrome integration](../vision/chrome.py) uses Windows accessibility in a newly opened window. Phone tasks cannot invoke these shortcuts.
 2. Ask needs only the user's prompt. Browser and Windows read text and numbered controls. A NOCA observation includes a screenshot and the controller's state ID. A watch reopens its page for each read.
 3. [The router](../vision/providers.py) sends one complete inference request at a time. It handles provider cooldowns and checks the task's paid allowance on every attempt. No tool runs inside the retry loop.
 4. [The action adapter](../vision/actions.py) parses a single Pilot command. It translates approved command types to NOCA click, key press, shortcut or text input objects. The model cannot name a shell command, pick the target, or mint an approval.
@@ -49,7 +55,7 @@ noca task session terminate vision-lab --status interrupted
 
 ## Local model fallback
 
-Install [Ollama](https://ollama.com/), pull a model that fits the machine and check its exact name with `ollama list`. Enter that name under **API keys → Local fallback with Ollama**. The local adapter uses the native chat endpoint on `127.0.0.1:11434`. Check the model's capabilities before using it with screenshots. Select locally installed weights and keep the Ollama daemon under your control. A local fallback still permits the configured cloud routes to see a task.
+Install [Ollama](https://ollama.com/), pull a model that fits the machine and check its exact name with `ollama list`. Enter that name under **API keys → Use an installed Ollama model**. The local adapter uses the native chat endpoint on `127.0.0.1:11434`. Check the model's capabilities before using it with screenshots. Select locally installed weights and keep the Ollama daemon under your control. You can configure Ollama alone. On Windows, **Local only** limits inference to Ollama and blocks website, mail and external VM tasks. With this option off, configured cloud providers can receive task context.
 
 ## Troubleshooting
 

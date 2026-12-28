@@ -1,9 +1,11 @@
 # VISION for Android
 
-[Download the signed APK](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.4.0/VISION-0.4.0-x64-arm64.apk) on an ARM64 or x86-64 device running Android 7.0 or newer. Check the [release checksums](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.4.0/SHA256SUMS.txt) before opening it. Android may require permission for your browser or file manager to install an APK. You can revoke that permission after installation. Use an up-to-date Android System WebView.
+[Download the signed APK](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.5.0/VISION-0.5.0-x64-arm64.apk) on an ARM64 or x86-64 device running Android 7.0 or newer. Check the [release checksums](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.5.0/SHA256SUMS.txt) before opening it. Android may require permission for your browser or file manager to install an APK. You can revoke that permission after installation. Use an up-to-date Android System WebView.
 
 <p align="center">
   <img src="assets/android-setup.png" alt="VISION setup with PC, API key and on-device options" width="31%">
+  &nbsp;&nbsp;&nbsp;
+  <img src="assets/android-hands-free.png" alt="Hands-free controls under Voice and language" width="31%">
   &nbsp;&nbsp;&nbsp;
   <img src="assets/android-battery.png" alt="VISION answering a battery question on Android" width="31%">
 </p>
@@ -15,6 +17,12 @@ Open **AI key** during setup, choose a provider and paste your own API key. Enab
 Choose **Settings → AI and keys → Another AI** to configure a manual service. Enter its HTTPS base URL, dedicated API key and model name. Save, then enable that provider in **AI and keys**. The endpoint must support streaming OpenAI-compatible Chat Completions. Changing the base URL clears the field for the previous key.
 
 Try text chat first. Allow microphone access for speech, camera access for QR scanning or vision, and notification access only for features you use. The optional local Gemma download requires extra storage and a compatible device.
+
+## Speak hands-free
+
+Open **Settings → Voice and language**. Turn on **Hands-free**, return to the main screen and grant microphone access. This also enables **Say “Hey Vision” to start**. Say “Hey Vision, what is my battery level?” Ask a follow-up within 30 seconds of a reply. “Go to sleep” ends the follow-up period. Tap the orb while listening to mute, or switch off **Hands-free** to prevent listening on the next launch.
+
+Keep VISION in the foreground. Recognition depends on your Android speech service and installed language packs. The service may send audio online. Enabling an on-device chat model does not change your speech service. The Windows Gmail reader runs on the PC and uses its Chrome profiles.
 
 ## Use Pilot
 

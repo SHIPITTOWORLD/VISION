@@ -124,3 +124,88 @@ async def test_console(tmp_path, monkeypatch):
                 server.should_exit = True
                 await worker
                 await chromium.close()
+
+
+async def test_desktop_voice_and_message_controls(tmp_path, monkeypatch):
+    """Exercise the desktop UI with no real microphone, personal mailbox or API key."""
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from vision import assistant, quick, tasks
+    from vision import server as desktop
+
+    def simulated_microphone(mic, notify):
+        notify("ready", None)
+        mic.stopped.wait(60)
+
+    def simulated_gmail(action, stopped, receive):
+        assert action.profile == "Profile 3"
+        for index in range(12):
+            receive(f"Message {index + 1}", f"Body {index + 1} from the Windows mail fixture.")
+        return "Read 12 unread Gmail conversations."
+
+    monkeypatch.setattr(desktop, "sys", SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(assistant.Assistant, "start", lambda self: None)
+    monkeypatch.setattr(assistant.Microphone, "run", simulated_microphone)
+    monkeypatch.setattr(assistant, "native", AsyncMock(return_value=""))
+    monkeypatch.setattr(quick, "profiles", lambda: {"Default": "Home", "Profile 3": "August"})
+    monkeypatch.setattr(desktop, "profiles", quick.profiles)
+    monkeypatch.setattr(tasks, "public_origin", AsyncMock(return_value="mail.google.com"))
+    monkeypatch.setattr(tasks, "read_unread", simulated_gmail)
+    vault = Vault.__new__(Vault)
+    vault.backend = None
+    vault.saved = False
+    async with async_playwright() as pw:
+        opts = browser_options(pw.chromium)
+        if opts.get("channel") == "msedge":
+            pytest.skip("Install Chromium for the console test.")
+        browser = await pw.chromium.launch(chromium_sandbox=True, **opts)
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+            token = secrets.token_urlsafe()
+            app = create_app(token, tmp_path, port, vault=vault, desktop=True)
+            service = uvicorn.Server(uvicorn.Config(app, log_level="warning", access_log=False))
+            worker = asyncio.create_task(service.serve(sockets=[sock]))
+            errors = []
+            try:
+                async with asyncio.timeout(10):
+                    while not service.started:  # noqa: ASYNC110
+                        await asyncio.sleep(0.1)
+                page = await browser.new_page(viewport={"width": 1440, "height": 980})
+                page.on("pageerror", lambda e: errors.append(str(e)))
+                await page.goto(f"http://127.0.0.1:{port}/#{token}")
+                await page.locator("#skipSetup").click()
+                await page.locator("#handsfree").click()
+                await expect(page.locator("#voiceMode")).to_contain_text("Listening for")
+                async with page.expect_response("**/api/preferences"):
+                    await page.locator("#profile").select_option("Profile 3")
+                await page.locator("#offline").check()
+                await expect(page.locator("#offline")).to_be_checked()
+                await page.locator("#prompt").fill("What time is it")
+                await page.locator("#run").click()
+                await expect(page.locator(".answer")).to_contain_text("It’s")
+                await page.locator("#new").click()
+                async with page.expect_response("**/api/preferences"):
+                    await page.locator("#offline").uncheck()
+                await page.mouse.move(0, 0)
+                if os.environ.get("VISION_SCREENSHOTS"):
+                    await page.evaluate("document.fonts.ready")
+                    await page.wait_for_timeout(600)
+                    await page.screenshot(
+                        path=Path(os.environ["VISION_SCREENSHOTS"]) / "handsfree.png"
+                    )
+                await page.locator("#prompt").fill("Read all my unread emails in August Chrome")
+                await expect(page.locator("#mailWarning")).to_be_visible()
+                await page.locator("#run").click()
+                await expect(page.locator(".mailBody")).to_contain_text("Body 1 ")
+                await page.get_by_role("button", name="Next", exact=True).click()
+                await expect(page.locator(".mailBody")).to_contain_text("Body 2 ")
+                await expect(page.locator("#detail")).to_contain_text("of 12")
+                await page.locator("#handsfree").click()
+                await expect(page.locator("#voiceMode")).to_contain_text("off")
+                assert not errors
+            finally:
+                service.should_exit = True
+                await worker
+                await browser.close()

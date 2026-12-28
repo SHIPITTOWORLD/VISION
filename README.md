@@ -4,28 +4,47 @@
 
 # VISION
 
-**Press Ctrl + Alt + V and say “Open my emails.” VISION opens your inbox in the Chrome profile you chose.**
+**“Hey Vision, read all my unread emails in August Chrome.”**
 
-[**Download for Windows x64**](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.4.0/VISION-Setup-x64.exe) &nbsp; · &nbsp; [**Download for Android**](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.4.0/VISION-0.4.0-x64-arm64.apk) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/SHIPITTOWORLD/VISION/releases/tag/v0.4.0)
+[**Download for Windows x64**](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.5.0/VISION-Setup-x64.exe) &nbsp; · &nbsp; [**Download for Android**](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.5.0/VISION-0.5.0-x64-arm64.apk) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/SHIPITTOWORLD/VISION/releases/tag/v0.5.0)
 
-VISION is an open-source desktop assistant with an Android companion and a disposable Linux desktop. Common Windows commands run locally. For tasks that need a model, add a provider key and an optional backup. If Gemini hits a rate limit, another eligible provider can pick up where it left off.
+VISION is an open-source Windows assistant with an Android companion and a disposable Linux desktop. Speak from the app you’re using. Ask a follow-up while a task runs. Open your inbox in a named Chrome profile, check a download or send work to a clean virtual desktop.
 
 [Install](#get-started) · [Connect providers](#choose-providers) · [Pair a phone](docs/android.md) · [Try the virtual desktop](docs/virtual-desktop.md) · [Contribute](CONTRIBUTING.md)
 
-![VISION workspace with Auto, Ask, Browser, Windows, NOCA VM, External VM and Watch modes](docs/assets/workspace.png)
+![Windows workspace with Hey Vision listening, Chrome profile August selected and Local only available](docs/assets/workspace.png)
 
 ## Get started
 
 ### Windows
 
-1. Run [VISION-Setup-x64.exe](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.4.0/VISION-Setup-x64.exe). It installs for your Windows user, adds Start menu and desktop shortcuts, and opens the local workspace. Python is included. This release is unsigned on Windows, so SmartScreen may warn you. [Verify the SHA-256 checksum](docs/builds.md#verify-a-download) first.
-2. Paste one key. Choose an image-capable model for virtual desktop tasks. Add backups now or later under **API keys**. Mark any billed Gemini or NVIDIA account **Metered**. DeepSeek, Grok and OpenAI always require a paid request allowance.
-3. Select **Save providers**. In **Auto**, choose a Chrome profile and Gmail or Outlook. Leave **Approve task** selected. Choose **Speak replies** if you want to hear results.
-4. Press **Ctrl + Alt + Space**, enter “Open my emails” and press Enter. You can leave the workspace in the background. For a spoken command, press **Ctrl + Alt + V**, wait for the tone and speak once.
+1. Run [VISION-Setup-x64.exe](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.5.0/VISION-Setup-x64.exe). It installs for your Windows user, adds Start menu and desktop shortcuts, and opens the local workspace. Python is included. This release is unsigned on Windows, so SmartScreen may warn you. [Verify the SHA-256 checksum](docs/builds.md#verify-a-download) first.
+2. Choose **Use local commands** to try speech, launch apps and open your mail. For conversations and model-driven tasks, add a provider key or the name of an installed Ollama model. Add backups under **API keys**. Mark billed accounts **Metered**.
+3. Turn on **Hey Vision** once. Allow desktop microphone access in Windows. Wait for **Listening for “Hey Vision”**, then say “Hey Vision, open Calculator.” Leave VISION running in the tray.
+4. In **Auto**, choose a default Chrome profile and mail service. For Gmail, sign in to the intended account in that profile. If you use several Google accounts, the reader opens the first one in that profile.
 
-Upgrading from 0.3.0? Quit VISION from the system tray and run the new installer in the same location.
+To upgrade from 0.4.0, quit VISION from the system tray and run the new installer in the same location.
 
-### Control your PC
+### Talk while VISION works
+
+The English wake phrase and speech recognition run locally on Windows. Say “Hey Vision” with a command, or wait for the chime and speak. Follow up within 45 seconds of a reply. VISION can answer questions while other tasks wait for a model. It uses the last ten spoken question-and-answer pairs for context. Spoken tasks can reach the models you configure.
+
+| Say | What happens |
+| --- | --- |
+| “Hey Vision, what are you doing?” | Hear the status of active tasks. |
+| “Hey Vision, read all my unread emails in August Chrome.” | Open the unread search and read Gmail conversations across result pages. |
+| “Hey Vision, pause.” | Pause playback. Ask a question, then say “Resume.” |
+| “Hey Vision, next email.” | Skip the rest of the current message during playback. |
+| “Hey Vision, stop reading.” | Stop the Gmail reader and speech. |
+| “Hey Vision, stop.” | Stop active tasks and speech. An input already sent may finish. |
+| “Hey Vision, go to sleep.” | End the conversation. The microphone still listens for the wake phrase. |
+| “Hey Vision, stop listening.” | Turn off hands-free listening. Turn it back on from the workspace or tray. |
+
+**Reading Gmail.** Say the profile’s display name to override your default for one request. Keep the new Chrome window in front while VISION opens threads. Gmail may mark messages as read. The reader uses Windows accessibility and reads the text Gmail exposes. It can miss collapsed replies, clipped content and unsupported layouts. It does not open attachments or links. Use “Read my email previews” for visible rows only. Outlook supports previews. The latest Gmail reading stays in memory, outside model requests and saved history.
+
+**Working offline.** App and folder shortcuts, media controls, the clock and wake recognition work without an internet connection. To talk to a model offline, install [Ollama](https://ollama.com/), download a model in advance and enter its exact name under **API keys → Use an installed Ollama model**. Turn on **Local only**. VISION blocks cloud inference, web tasks, online mail and external VMs in that mode. It does not change network access for other Windows apps.
+
+### Control your PC### Control your PC
 
 | Shortcut | What happens |
 | --- | --- |
@@ -33,15 +52,13 @@ Upgrading from 0.3.0? Quit VISION from the system tray and run the new installer
 | **Ctrl + Alt + V** | Listen for one command using Windows speech recognition. This needs a microphone and an installed speech language. |
 | **Ctrl + Alt + X** | Stop active tasks and speech. An input already sent may finish. |
 
-**Mail.** Try “Read my unread emails in August Chrome” with a signed-in Chrome profile named August. VISION opens the unread search in Gmail and can read up to eight visible inbox previews through Windows accessibility. It keeps those previews in memory and out of model requests. Opening an inbox, app or folder uses no model tokens. Choose your profile explicitly if two names are similar.
-
 **Job applications.** In **Auto**, type “Help me apply” and paste the full Greenhouse job link. For an embedded form, keep both `for` and `token` in the URL. Expand **Prepare a Greenhouse application**, fill in the contact details you want to share and optionally choose a PDF or DOCX named with “resume”, “résumé” or “CV” in Downloads. Run the task. VISION opens Chrome, fills recognized empty fields and tries to attach the selected file. The site may receive it immediately. If the upload control is unclear, VISION highlights the file for drag and drop. Check the answers, complete any custom questions and submit the application yourself.
 
 **Task approval.** With **Approve task**, starting a task authorizes routine navigation, supported text entry and inputs inside the bundled offline VM. A sensitive or unclear action can still pause the task. Windows can show a review dialog over your current app. Screenshot reviews stay in the workspace. **Review each step** asks before each model-driven input. Direct commands such as opening Gmail run when you issue them.
 
 ### Android
 
-Install the [signed APK](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.4.0/VISION-0.4.0-x64-arm64.apk) on an ARM64 or x86-64 device with Android 7 or newer. Choose **AI key** during setup. Try voice chat, teach a routine, or enable Accessibility for phone control with Pilot. Your phone can also send work to your PC over a private Tailscale connection. [Android setup and permissions →](docs/android.md)
+Install the [signed APK](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.5.0/VISION-0.5.0-x64-arm64.apk) on an ARM64 or x86-64 device with Android 7 or newer. Choose **AI key** during setup or set up an on-device model. Enable **Settings → Voice and language → Hands-free**, return to the main screen and say “Hey Vision.” Try voice chat, teach a routine, or enable Accessibility for phone control with Pilot. Your phone can also send work to your PC over a private Tailscale connection. [Android setup and permissions →](docs/android.md)
 
 ### Virtual desktop
 
@@ -93,7 +110,7 @@ VISION is free, open-source software. There is no VISION subscription. Each prov
 | [OpenAI](https://platform.openai.com/api-keys) | Create a project key with API access. | API billing is separate from a ChatGPT subscription. |
 | [DeepSeek](https://platform.deepseek.com/api_keys) | Create a key and choose the model in provider settings. | Metered. The default model handles text and numbered controls. |
 | Custom API | Enter your HTTPS base URL, model ID and a dedicated key. | Requires OpenAI-compatible Chat Completions. Defaults to metered. |
-| [Ollama](https://ollama.com/) | Enter the name of an installed model under **Local fallback**. | Optional after setup. Inference uses your hardware. |
+| [Ollama](https://ollama.com/) | Enter an installed model under **Use an installed Ollama model**. | Works on its own or as a backup. Inference uses your hardware. |
 
 On desktop, use the sliders beside a key to change the model ID. Choose an image-capable model for NOCA VM or External VM. VISION checks credentials on first use. Signing in to Google alone cannot grant VISION an API key.
 
