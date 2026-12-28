@@ -117,3 +117,44 @@ async def test_vm_blocks_metered_and_text_only_routes(tmp_path, monkeypatch):
             queue.submit(Request(mode="vm", prompt="read", target="PC"))
     finally:
         await queue.shutdown()
+
+
+@pytest.mark.parametrize("valid", [True, False])
+async def test_windows_serial_channel_verifies_boot_and_closes_listener(monkeypatch, valid):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(vm, "sys", SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(vm, "installed", lambda: True)
+    monkeypatch.setattr(vm, "emulator", lambda: "qemu")
+    guest = vm.VirtualDesktop()
+    peer = {}
+
+    async def launch(args, *, pipes):
+        assert not pipes
+        spec = args[args.index("-chardev") + 1]
+        assert "host=127.0.0.1" in spec and "server=off" in spec
+        assert args[args.index("-nic") + 1] == "none"
+        port = int(spec.split("port=")[1].split(",")[0])
+        nonce = args[-1].split("vision.nonce=")[-1]
+        assert len(nonce) == 48
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        peer.update(port=port, reader=reader, writer=writer)
+        msg = {"ready": True, "nonce": nonce if valid else "different"}
+        writer.write(b"VISION_JSON " + json.dumps(msg).encode() + b"\n")
+        await writer.drain()
+
+    monkeypatch.setattr(guest, "_launch", launch)
+    try:
+        if valid:
+            await guest.start()
+        else:
+            with pytest.raises(Problem, match="initialize"):
+                await guest.start()
+        with pytest.raises(OSError):
+            await asyncio.open_connection("127.0.0.1", peer["port"])
+    finally:
+        await guest.close("finished")
+        if "writer" in peer:
+            assert await asyncio.wait_for(peer["reader"].read(), timeout=3) == b""
+            peer["writer"].close()
+            await peer["writer"].wait_closed()

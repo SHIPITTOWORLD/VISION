@@ -23,7 +23,7 @@ def shell(*args):
 def launch():
     shell("am", "force-stop", PACKAGE)
     print(shell("am", "start", "-W", "-n", PACKAGE + "/.MainActivity"), flush=True)
-    time.sleep(5)
+    time.sleep(9)
 
 
 def capture(name):
@@ -49,8 +49,40 @@ def elements():
 
 def find(label, tap=True, scroll=False):
     print("Looking for", label, flush=True)
-    for attempt in range(6):
-        nodes = list(elements())
+    for attempt in range(9):
+        try:
+            nodes = list(elements())
+        except (subprocess.CalledProcessError, ElementTree.ParseError):
+            if attempt == 8:
+                raise
+            time.sleep(3)
+            continue
+        if label == "AI and keys" and attempt in (1, 3):
+            for name, x, y in nodes:
+                if (
+                    name == "Settings"
+                    and any(t == "Chat and activity" for t, _, _ in nodes)
+                    and not any(t.startswith("AI and keys") for t, _, _ in nodes)
+                ):
+                    print("Retry Settings", x, y, flush=True)
+                    shell("input", "tap", str(x), str(y))
+                    time.sleep(2)
+                    break
+        if any("Pixel Launcher isn't responding" in t for t, _, _ in nodes):
+            for label_text, x0, y0 in nodes:
+                if label_text == "Close app":
+                    # Only dismiss the unresponsive emulator launcher, never the app under test.
+                    print("Dismissing stalled Pixel Launcher", flush=True)
+                    shell("input", "tap", str(x0), str(y0))
+                    break
+            time.sleep(4)
+            continue
+        if label == "key-field":
+            fields = [(x1, y1) for t, x1, y1 in nodes if t in ("key-field", "editable")]
+            if len(fields) > 1:
+                shell("input", "tap", *map(str, fields[-1]))
+                time.sleep(1)
+                return
         for text, x, y in nodes:
             if (
                 text == label
@@ -59,8 +91,9 @@ def find(label, tap=True, scroll=False):
                 or text.startswith(label + "\n")
             ):
                 if tap:
+                    print("Tap", label, x, y, flush=True)
                     shell("input", "tap", str(x), str(y))
-                    time.sleep(1)
+                    time.sleep(2)
                 return
         if scroll and attempt > 0:
             shell("input", "swipe", "465", "1620", "465", "770", "400")
@@ -71,6 +104,7 @@ def find(label, tap=True, scroll=False):
 
 def run(apk):
     print("Supported ABIs", shell("getprop", "ro.product.cpu.abilist"))
+    time.sleep(35)  # allow WebView and the default launcher to finish first boot
     print(adb("install", "-r", apk))
     package = shell("dumpsys", "package", PACKAGE)
     assert "versionName=0.3.0" in package and "PilotService" in package
@@ -86,10 +120,18 @@ def run(apk):
     capture("no-billing")
     launch()
     find("Settings")
+    capture("settings")
     find("AI and keys")
     find("Use DeepSeek", tap=False, scroll=True)
     capture("saved-provider")
     print("UI setup, paid opt-out, relaunch and key persistence passed.", flush=True)
+    launch()
+    find("editable")
+    shell("input", "text", "what%sis%smy%sbattery")
+    shell("input", "keyevent", "66")
+    find("Your battery is at", tap=False)
+    capture("battery")
+    print("Native command returned a battery reading with paid inference off.", flush=True)
     print(adb("uninstall", PACKAGE))
     print(adb("install", "previous.apk"))
     print(adb("install", "-r", apk))
