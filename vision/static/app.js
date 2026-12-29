@@ -383,7 +383,7 @@ async function initializeDesktop() {
       "Speak or type a command. VISION can answer out loud.";
   }
 }
-$("application").onclick=()=>api("application","POST").catch(e=>notice(e.message));
+$("startApplication").onclick=()=>api("application","POST").catch(e=>notice(e.message));
 $("soundSettings").onclick = async () => {
   $("audioPanel").showModal();
   const {devices} = await api("audio?devices=true");

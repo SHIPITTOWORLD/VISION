@@ -155,6 +155,8 @@ async def test_desktop_voice_and_message_controls(tmp_path, monkeypatch):
     monkeypatch.setattr(assistant, "native", AsyncMock(return_value=""))
     monkeypatch.setattr(quick, "profiles", lambda: {"Default": "Home", "Profile 3": "August"})
     monkeypatch.setattr(desktop, "profiles", quick.profiles)
+    monkeypatch.setattr(assistant, "profiles", quick.profiles)
+    monkeypatch.setattr(assistant, "foreground_job", lambda: "")
     monkeypatch.setattr(tasks, "public_origin", AsyncMock(return_value="mail.google.com"))
     monkeypatch.setattr(tasks, "read_unread", simulated_gmail)
     vault = Vault.__new__(Vault)
@@ -213,6 +215,17 @@ async def test_desktop_voice_and_message_controls(tmp_path, monkeypatch):
                         path=Path(os.environ["VISION_SCREENSHOTS"]) / "audio.png"
                     )
                 await page.locator("#closeSound").click()
+                await expect(page.locator("#application")).to_be_hidden()
+                async with page.expect_response("**/api/application"):
+                    await page.locator("#startApplication").click()
+                await voice.application_panel
+                assert assistant.native.await_args.args[0] == "application"
+                await page.locator("#prompt").fill("Apply to https://jobs.lever.co/team/1234")
+                await page.locator("#application summary").click()
+                await expect(page.locator("#given")).to_be_editable()
+                await page.locator("#prompt").fill("")
+                await expect(page.locator("#application")).to_be_hidden()
+                await expect(page.locator("#startApplication")).to_be_visible()
                 async with page.expect_response("**/api/preferences"):
                     await page.locator("#profile").select_option("Profile 3")
                 await page.locator("#offline").check()
