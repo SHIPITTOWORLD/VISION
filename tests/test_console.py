@@ -134,7 +134,12 @@ async def test_desktop_voice_and_message_controls(tmp_path, monkeypatch):
     from vision import assistant, quick, tasks
     from vision import server as desktop
 
+    monkeypatch.setattr("vision.listener.devices", lambda: ["USB microphone"])
+
     def simulated_microphone(mic, notify):
+        if mic.device == "USB microphone":
+            mic.level = 62
+            mic.heard = "hey vision"
         notify("ready", None)
         mic.stopped.wait(60)
 
@@ -178,6 +183,24 @@ async def test_desktop_voice_and_message_controls(tmp_path, monkeypatch):
                 await page.locator("#skipSetup").click()
                 await page.locator("#handsfree").click()
                 await expect(page.locator("#voiceMode")).to_contain_text("Listening for")
+                await page.locator("#soundSettings").click()
+                await expect(page.locator("#audioPanel")).to_be_visible()
+                async with page.expect_response("**/api/preferences"):
+                    await page.locator("#inputDevice").select_option("USB microphone")
+                await expect(page.locator("#heard")).to_contain_text("hey vision")
+                await expect(page.locator("#level")).to_have_js_property("value", 62)
+                async with page.expect_response("**/api/preferences"):
+                    await page.locator("#continuous").check()
+                assert app.state.assistant.continuous
+                assert app.state.assistant.device == "USB microphone"
+                async with page.expect_response("**/api/audio/test"):
+                    await page.locator("#testVoice").click()
+                assistant.native.assert_awaited_with("say", "Vision online. You can hear me.")
+                if os.environ.get("VISION_SCREENSHOTS"):
+                    await page.locator("#audioPanel").screenshot(
+                        path=Path(os.environ["VISION_SCREENSHOTS"]) / "audio.png"
+                    )
+                await page.locator("#closeSound").click()
                 async with page.expect_response("**/api/preferences"):
                     await page.locator("#profile").select_option("Profile 3")
                 await page.locator("#offline").check()
@@ -204,6 +227,11 @@ async def test_desktop_voice_and_message_controls(tmp_path, monkeypatch):
                 await expect(page.locator("#detail")).to_contain_text("of 12")
                 await page.locator("#handsfree").click()
                 await expect(page.locator("#voiceMode")).to_contain_text("off")
+                from vision.server import Preferences
+
+                saved = Preferences.model_validate_json((tmp_path / "desktop.json").read_text())
+                assert saved.device == "USB microphone" and saved.continuous and not saved.handsfree
+                assert "hey vision" not in (tmp_path / "desktop.json").read_text().lower()
                 assert not errors
             finally:
                 service.should_exit = True

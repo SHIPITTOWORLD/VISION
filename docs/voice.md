@@ -7,6 +7,8 @@ Start with a local command so you can test the microphone and speaker without an
 3. Wait until the answer ends and the status changes to **Listening**. Say **“Open Calculator.”** No second wake phrase is needed.
 4. Try **“What are you doing?”** while a task runs. Say **“Hey Vision, pause”** during a spoken answer if you want to ask something else.
 
+![Voice and audio panel showing a selected microphone, input meter and follow-up options](assets/audio.png)
+
 ## If VISION stays silent
 
 | What you see | What to check |
