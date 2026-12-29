@@ -39,7 +39,7 @@ $mark=New-Object Windows.Forms.Label
 $mark.SetBounds(0,0,84,44)
 $mark.Text='VISION'
 $mark.TextAlign='MiddleCenter'
-$mark.Font=[Drawing.Font]::new('Segoe UI',10,1)
+$mark.Font=[Drawing.Font]::new('Segoe UI',10,[Drawing.FontStyle]::Bold)
 $mark.ForeColor=[Drawing.ColorTranslator]::FromHtml('#76E2D6')
 $f.Controls.Add($mark)
 $line=New-Object Windows.Forms.Label
@@ -105,7 +105,9 @@ async def display(assistant):
                         PROGRAM,
                         stdin=asyncio.subprocess.PIPE,
                         stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL,
+                        stderr=None
+                        if os.environ.get("VISION_TEST_OVERLAY")
+                        else subprocess.DEVNULL,
                         creationflags=subprocess.CREATE_NO_WINDOW,
                     )
                 value = label(assistant)

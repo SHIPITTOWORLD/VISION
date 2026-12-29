@@ -2,6 +2,7 @@
 
 import asyncio
 import ctypes
+import os
 from unittest.mock import Mock
 
 from vision.assistant import Assistant, native
@@ -12,6 +13,7 @@ async def test():
     assert size > 1024
     print("Local Windows speech rendered", size, "bytes")
     queue = Mock()
+    os.environ["VISION_TEST_OVERLAY"] = "1"
     shell = Assistant(queue)
     shell.start()
     try:

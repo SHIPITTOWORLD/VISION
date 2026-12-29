@@ -148,7 +148,7 @@ class Browser:
         for _ in range(3):
             try:
                 # A real link may open a new tab. Keep its opener available when it closes.
-                self.pages = [page for page in self.pages if not page.is_closed()]
+                self.pages[:] = [page for page in self.pages if not page.is_closed()]
                 if not self.pages:
                     raise Problem("The site closed its last tab.")
                 self.page = self.pages[-1]
