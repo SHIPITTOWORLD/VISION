@@ -1,6 +1,7 @@
 """Run on an isolated interactive Windows runner using the installed VISION runtime."""
 
 import asyncio
+import ctypes
 import secrets
 import subprocess
 
@@ -40,8 +41,15 @@ async def check():
         creationflags=subprocess.CREATE_NO_WINDOW,
     )
     try:
-        await asyncio.sleep(5)
-        assert form.returncode is None
+        # PowerShell and WinForms can take longer than five seconds on a cold runner.
+        user = ctypes.windll.user32
+        async with asyncio.timeout(30):
+            while True:
+                assert form.returncode is None, "The test window closed before becoming visible."
+                handle = user.FindWindowW(None, name)
+                if handle and user.IsWindowVisible(handle):
+                    break
+                await asyncio.sleep(0.15)
         await window.start()
         assert window.pid == form.pid
         obs = await window.observe()
