@@ -1,7 +1,11 @@
 """Supervised Windows Pilot for a single window or the desktop app switcher."""
 
 import asyncio
+import base64
+import io
+import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -9,6 +13,7 @@ import time
 from pathlib import Path
 
 from .actions import Click, Hotkey, KeyPress, Observation
+from .browser import NotDispatched
 from .providers import Problem
 
 PROGRAMS = {
@@ -17,6 +22,49 @@ PROGRAMS = {
     "Paint": "System32/mspaint.exe",
     "File Explorer": "explorer.exe",
 }
+
+
+def start_menu():
+    """Discover registered apps without evaluating any user or model text."""
+    if sys.platform != "win32":
+        return {}
+    ps = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    try:
+        data = subprocess.run(
+            [
+                str(ps),
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); ConvertTo-Json -Compress -InputObject @(Get-StartApps | Select-Object Name,AppID)",
+            ],
+            capture_output=True,
+            timeout=10,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+            check=True,
+        )
+        result = {}
+        for app in json.loads(data.stdout):
+            name, key = app["Name"], app["AppID"]
+            if (
+                not re.fullmatch(r"[\w .+()&'-]{1,90}", name)
+                or not re.fullmatch(r"[\w.!\-{} ]{1,210}", key)
+                or re.search(
+                    r"uninstall|remove|powershell|command prompt|terminal|registry editor|admin|script|shell|developer console",
+                    name,
+                    re.I,
+                )
+            ):
+                continue
+            result[name] = key if name not in result else None
+        return {n: v for n, v in result.items() if v and n not in PROGRAMS}
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        return {}
+
+
+def launch_registered(appid):
+    exe = Path(os.environ["SystemRoot"]) / "explorer.exe"
+    subprocess.Popen([str(exe), "shell:AppsFolder\\" + appid], cwd=exe.parent)
 
 
 def switchable(win):
@@ -31,10 +79,16 @@ def switchable(win):
 
 class Windows:
     def __init__(self, target):
+        self.visual = target.lower().startswith("screen:")
+        if self.visual:
+            target = target.partition(":")[2].strip()
+            if not target or target.casefold() == "desktop":
+                raise Problem("After Screen: enter the unique title of a single open window.")
         self.target = target
         self.desktop = target.casefold() == "desktop"
         self.handle = None
         self.menu = {}
+        self.apps = {}
         self.stopped = threading.Event()
 
     async def start(self):
@@ -51,6 +105,7 @@ class Windows:
         with auto.UIAutomationInitializerInThread():
             self.driver = d
             if self.desktop:
+                self.apps = start_menu()
                 return
             candidates = [
                 win
@@ -92,6 +147,26 @@ class Windows:
                 items = d._elements(win)
                 if any(e.password for e in d._snapshot(win)):
                     raise Problem("A password control is visible. Pilot stopped.")
+                if self.visual:
+                    if not d.focus(self.handle):
+                        raise Problem("Bring the task window to the front.")
+                    from PIL import ImageGrab
+
+                    self.bounds = self._rect(win)
+                    img = ImageGrab.grab(window=self.handle)
+                    self.pixels = img.size
+                    img.thumbnail((1440, 1000))
+                    self.size = img.size
+                    buf = io.BytesIO()
+                    img.save(buf, format="PNG")
+                    return Observation(
+                        win.Name
+                        + " · selected app window. Coordinates are relative to this image.",
+                        [],
+                        "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode(),
+                        *self.size,
+                        windows=True,
+                    )
                 d._SHOWN[self.handle] = items
                 text = win.Name + "\n" + "\n".join(d._texts(win))
                 labels = [f"{item.type} {item.name[:100]}" for item in items]
@@ -107,12 +182,25 @@ class Windows:
                     if (Path(os.environ["SystemRoot"]) / path).is_file():
                         labels.append("Launch " + name)
                         self.menu[len(labels)] = name
+                for name in sorted(self.apps)[:150]:
+                    labels.append("Start app: " + name)
+                    self.menu[len(labels)] = name
             return Observation(text, labels, windows=True)
+
+    @staticmethod
+    def _rect(win):
+        rect = win.BoundingRectangle
+        return (rect.left, rect.top, rect.right, rect.bottom)
 
     def _switch(self, auto, choice):
         if self.stopped.is_set():
             raise Problem("Desktop task stopped.")
         if isinstance(choice, str):
+            if choice in self.apps:
+                launch_registered(self.apps[choice])
+                self.handle = None
+                time.sleep(1.2)
+                return
             # Resolve only the fixed system binaries, never model text or PATH.
             exe = Path(os.environ["SystemRoot"]) / PROGRAMS[choice]
             subprocess.Popen([str(exe)], cwd=exe.parent)
@@ -142,7 +230,11 @@ class Windows:
 
         d = self.driver
         with auto.UIAutomationInitializerInThread():
-            if isinstance(action, Click) and (index := int(action.target.ref[2:])) in self.menu:
+            if (
+                isinstance(action, Click)
+                and not self.visual
+                and (index := int(action.target.ref[2:])) in self.menu
+            ):
                 self._switch(auto, self.menu[index])
                 return
             if self.handle is None:
@@ -156,10 +248,30 @@ class Windows:
                 or bool(d._user32.GetAsyncKeyState(0x1B) & 0x8000)
             )
             if isinstance(action, Click):
+                if self.visual:
+                    point = action.target.point
+                    if (
+                        not point
+                        or self._rect(win) != self.bounds
+                        or d.HALT()
+                        or any(e.password for e in d._snapshot(win, fresh=True))
+                    ):
+                        raise NotDispatched("The selected window changed.")
+                    import ctypes
+                    from ctypes import wintypes
+
+                    x = self.bounds[0] + int(point.x * self.pixels[0] / self.size[0])
+                    y = self.bounds[1] + int(point.y * self.pixels[1] / self.size[1])
+                    user = d._user32
+                    hwnd = user.WindowFromPoint(wintypes.POINT(x, y))
+                    if user.GetAncestor(ctypes.c_void_p(hwnd), 2) != self.handle:
+                        raise NotDispatched("The selected point is covered.")
+                    d.click_at(x, y, double=action.count == 2, right=action.button == "right")
+                    return
                 ctrl, _ = d._numbered(win, int(action.target.ref[2:]))
                 if not ctrl or ctrl.password or d.HALT():
-                    raise Problem("Control changed or is protected. Pilot stopped.")
-                d.click_at(ctrl.x, ctrl.y)
+                    raise NotDispatched("The control moved or is protected.")
+                d.click_at(ctrl.x, ctrl.y, double=action.count == 2, right=action.button == "right")
             else:
                 focused = auto.GetFocusedControl()
                 if (

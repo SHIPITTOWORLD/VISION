@@ -102,6 +102,7 @@ class Browser:
         self.target = target
         self.engine = self.browser = None
         self.bundle = None
+        self.allowed = set()
 
     async def start(self):
         self.origin = await public_origin(self.target)
@@ -121,7 +122,9 @@ class Browser:
         self.page = await context.new_page()
         await context.route("**/*", self._route)
         await context.route_web_socket("**/*", lambda ws: ws.close())
-        context.on("page", lambda other: other.close())
+        self.allowed.add(self.origin)
+        self.pages = [self.page]
+        context.on("page", self.pages.append)
         try:
             response = await self.page.goto(
                 self.target, wait_until="domcontentloaded", timeout=30000
@@ -136,7 +139,7 @@ class Browser:
     async def _route(self, route):
         req = route.request
         origin = await public_origin(req.url)
-        if not origin or (req.is_navigation_request() and origin != self.origin):
+        if not origin or (req.is_navigation_request() and origin not in self.allowed):
             await route.abort()
         else:
             await route.continue_()
@@ -144,10 +147,17 @@ class Browser:
     async def observe(self):
         for _ in range(3):
             try:
+                # A real link may open a new tab. Keep its opener available when it closes.
+                self.pages = [page for page in self.pages if not page.is_closed()]
+                if not self.pages:
+                    raise Problem("The site closed its last tab.")
+                self.page = self.pages[-1]
                 await self.page.wait_for_load_state("domcontentloaded", timeout=5000)
                 await self.page.locator("body").wait_for(state="attached", timeout=5000)
-                if await public_origin(self.page.url) != self.origin:
+                origin = await public_origin(self.page.url)
+                if origin not in self.allowed:
                     raise Problem("The page left the selected site.")
+                self.origin = origin
                 if self.bundle:
                     await self.bundle.dispose()
                 self.bundle = await self.page.evaluate_handle(CAPTURE)
@@ -207,6 +217,15 @@ class Browser:
                 or await el.evaluate(SENSITIVE)
             ):
                 raise NotDispatched(STALE)
+            if i < len(observed.roles) and observed.roles[i][0] == "a":
+                href = observed.roles[i][1]
+                if href and not href.lower().startswith("javascript:"):
+                    if await el.evaluate("e=>e.href") != href:
+                        raise NotDispatched(STALE)
+                    destination = await public_origin(href)
+                    if not destination:
+                        raise Problem("Only public HTTPS links can open here.")
+                    self.allowed.add(destination)
             await el.click()
             return
         self.focused = await self.bundle.get_property("focused")

@@ -5,6 +5,7 @@ import re
 import sys
 import threading
 import time
+from array import array
 from pathlib import Path
 
 MODEL = "vosk-model-small-en-us-0.15"
@@ -33,7 +34,13 @@ def command_for(text, state, detected=False):
         return text if matched and text in INTERRUPTS else None
     if state == "ready" and not matched:
         # A grammar hit with uncertain dictation may wake, never dispatch the tail.
-        if detected and re.match(r"^(?:a|hey|hay|he|hi) (?:revision|vision|visions)\b", text):
+        if detected and (
+            re.fullmatch(
+                r"(?:hey|hay|a|he) (?:division|version|vishnu|visions?|revision|russian|mission)",
+                text,
+            )
+            or re.match(r"^(?:a|hey|hay|he|hi) (?:revision|vision|visions)\b", text)
+        ):
             return ""
         return None
     return text
@@ -106,6 +113,7 @@ class Decoder:
         )
         self.keyword = vosk.KaldiRecognizer(model, rate, json.dumps(mail_grammar(self.names)))
         self.mode = None
+        self.last = ""
 
     def feed(self, data, mode):
         if mode != self.mode:
@@ -118,6 +126,7 @@ class Decoder:
             self.keyword.AcceptWaveform(data)
         if self.speech.AcceptWaveform(data):
             text = json.loads(self.speech.Result())["text"]
+            self.last = text[:100]
             if mode == "speaking":
                 return command_for(text, mode)
             candidate = json.loads(self.keyword.FinalResult())["text"]
@@ -126,11 +135,31 @@ class Decoder:
         return None
 
 
+def inputs():
+    import sounddevice as sd
+
+    return {
+        f"{sd.query_hostapis(d['hostapi'])['name']} · {d['name']}": i
+        for i, d in enumerate(sd.query_devices())
+        if d["max_input_channels"]
+    }
+
+
+def devices():
+    try:
+        return list(inputs())
+    except Exception:
+        return []
+
+
 class Microphone:
     """A single long-lived worker owns the PortAudio device and decoder."""
 
     def __init__(self):
         self.mode = "ready"
+        self.device = ""
+        self.level = 0
+        self.heard = ""
         self.stopped = threading.Event()
 
     def run(self, notify):
@@ -142,13 +171,20 @@ class Microphone:
             raise FileNotFoundError("Install the Windows release with offline speech.")
         vosk.SetLogLevel(-1)
         model = vosk.Model(str(path))
-        rate = int(sd.query_devices(kind="input")["default_samplerate"])
+        device = inputs()[self.device] if self.device else None
+        rate = 16000
+        try:
+            sd.check_input_settings(device=device, samplerate=rate, channels=1, dtype="int16")
+        except sd.PortAudioError:
+            rate = int(sd.query_devices(device, "input")["default_samplerate"])
         from .quick import profiles
 
         decoder = Decoder(model, rate, profiles().values())
         if self.stopped.is_set():
             return
-        with sd.RawInputStream(samplerate=rate, channels=1, dtype="int16", latency="high") as mic:
+        with sd.RawInputStream(
+            device=device, samplerate=rate, channels=1, dtype="int16", latency="high"
+        ) as mic:
             notify("ready", None)
             previous = self.mode
             changed = time.monotonic()
@@ -161,6 +197,12 @@ class Microphone:
                 # Discard buffered audio across mic handoffs and at the end of playback.
                 if time.monotonic() - changed < 0.25:
                     mode = "muted"
+                samples = array("h", bytes(data))
+                peak = max(abs(min(samples)), abs(max(samples)))
+                self.level = min(
+                    100, max(int(self.level * 0.75), round(100 * (peak / 32768) ** 0.5))
+                )
                 result = decoder.feed(bytes(data), mode)
+                self.heard = decoder.last
                 if result is not None:
                     notify(mode, result)

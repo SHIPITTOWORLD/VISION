@@ -209,3 +209,105 @@ class VirtualDesktop:
                     pass
             await self.proc.communicate()
             self.proc = None
+
+
+class LiveDesktop:
+    """Desktop-only, in-memory guest. One controller owns the serial stream at a time."""
+
+    def __init__(self):
+        self.lock = asyncio.Lock()
+        self.guest = self.view = self.boot = None
+        self.session = self.frame = self.issue = ""
+        self.phase = "off"
+
+    def status(self):
+        return dict(
+            session=self.session,
+            frame=self.frame,
+            issue=self.issue,
+            phase=self.phase,
+            busy=self.lock.locked(),
+        )
+
+    def launch(self):
+        if self.phase != "off":
+            raise Problem("A live desktop is already open.")
+        if not installed():
+            raise Problem("The bundled NOCA desktop is missing.")
+        self.phase = "starting"
+        self.session = secrets.token_hex(12)
+        self.issue = ""
+        self.guest = VirtualDesktop()
+        self.boot = asyncio.create_task(self._boot())
+
+    async def _boot(self):
+        async with self.lock:
+            try:
+                await self.guest.start()
+                await self.observe()
+                self.phase = "ready"
+            except Exception:
+                self.issue = "Could not boot NOCA. Check available memory and try again."
+                await self._discard()
+
+    async def _discard(self):
+        guest, self.guest = self.guest, None
+        self.session = self.frame = ""
+        self.view = None
+        if guest:
+            await guest.close("interrupted")
+        self.phase = "off"
+
+    async def shutdown(self):
+        if self.boot and not self.boot.done():
+            self.boot.cancel()
+            await asyncio.gather(self.boot, return_exceptions=True)
+        async with self.lock:
+            await self._discard()
+
+    async def start(self):
+        if self.phase != "ready":
+            raise Problem("Wait until your live desktop is ready.")
+
+    async def observe(self):
+        if not self.guest:
+            raise Problem("No live desktop.")
+        self.frame = ""
+        self.view = await self.guest.observe()
+        self.view.text = (
+            self.view.text.split("Changes disappear")[0]
+            + "Live session. Changes persist until closed."
+        )
+        self.frame = secrets.token_hex(12)
+        return self.view
+
+    async def execute(self, action, observed):
+        self.frame = ""
+        await self.guest.execute(action, observed)
+
+    async def close(self, status):
+        # Pilot returned control. A stop during serial I/O must never cause a
+        # stale response to be consumed as the next command's acknowledgement.
+        if self.guest and not self.frame:
+            await self._discard()
+            self.issue = "The guest stopped during input. Start a fresh desktop."
+
+    async def manual(self, session, frame, raw):
+        from .actions import command
+
+        if self.lock.locked() or self.phase != "ready":
+            raise Problem("Wait for VISION to return control.")
+        async with self.lock:
+            if not session or session != self.session or not frame or frame != self.frame:
+                raise Problem("The desktop changed. Refresh it before sending input.")
+            if raw:
+                action = command(raw, self.view)
+                if isinstance(action, str):
+                    raise Problem("Choose a mouse or keyboard action.")
+            try:
+                if raw:
+                    await self.execute(action, self.view)
+                await self.observe()
+            except BaseException:
+                await self._discard()
+                raise

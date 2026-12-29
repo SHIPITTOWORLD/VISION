@@ -24,11 +24,20 @@ from .tasks import Request as Task
 from .vm import installed
 
 
+class Control(BaseModel):
+    session: str = Field(min_length=1, max_length=24)
+    frame: str = Field(default="", max_length=24)
+    command: str = Field(default="", max_length=550)
+
+
 class Preferences(BaseModel):
     profile: str = Field(default="", max_length=64)
     mailbox: Literal["gmail", "outlook"] = "gmail"
     speak: bool = True
     handsfree: bool = False
+    device: str = Field(default="", max_length=512)
+    continuous: bool = False
+    show_status: bool = True
     offline: bool = False
 
 
@@ -58,6 +67,8 @@ def create_app(token, home: Path, port, transport=None, vault=None, desktop=Fals
             preferences = Preferences.model_validate_json(prefs.read_text(encoding="utf8"))
         except (OSError, ValueError):
             pass
+        assistant.audio_settings(preferences.device, preferences.continuous)
+        assistant.show_status = preferences.show_status
         assistant.profile = preferences.profile
         assistant.mailbox = preferences.mailbox
         assistant.speak = preferences.speak
@@ -134,9 +145,28 @@ def create_app(token, home: Path, port, transport=None, vault=None, desktop=Fals
         form = form.model_copy(update={"handsfree": assistant.enabled})
         save_preferences(form)
         router.offline = form.offline
+        assistant.audio_settings(form.device, form.continuous)
+        assistant.show_status = form.show_status
         assistant.profile = form.profile
         assistant.mailbox = form.mailbox
         assistant.speak = form.speak
+        return {"ok": True}
+
+    @app.get("/api/audio")
+    def audio(devices: bool = False):
+        from .listener import devices as enumerate_devices
+
+        mic = assistant.mic if assistant and assistant.enabled else None
+        return {
+            "devices": enumerate_devices() if assistant and devices else [],
+            "level": mic.level if mic else 0,
+            "heard": mic.heard if mic else "",
+        }
+
+    @app.post("/api/audio/test")
+    async def test_audio():
+        if assistant:
+            assistant.say("Vision online. You can hear me.")
         return {"ok": True}
 
     @app.post("/api/handsfree")
@@ -194,6 +224,29 @@ def create_app(token, home: Path, port, transport=None, vault=None, desktop=Fals
         launch_setup(new_window=True)
         return {"ok": True}
 
+    @app.post("/api/vm/start")
+    async def start_vm():
+        queue.live.launch()
+        return queue.live.status()
+
+    @app.post("/api/vm/stop")
+    async def stop_vm(form: Control):
+        if form.session != queue.live.session:
+            raise Problem("The selected session has closed.")
+        if queue.live.lock.locked() and queue.live.phase != "starting":
+            raise Problem("Stop the running task before closing the desktop.")
+        await queue.live.shutdown()
+        return queue.live.status()
+
+    @app.get("/api/vm/view")
+    async def view_vm():
+        return {**queue.live.status(), "image": queue.live.view.image if queue.live.view else None}
+
+    @app.post("/api/vm/input")
+    async def control_vm(form: Control):
+        await queue.live.manual(form.session, form.frame, form.command)
+        return await view_vm()
+
     @app.get("/api/state")
     async def state():
         return {
@@ -212,6 +265,7 @@ def create_app(token, home: Path, port, transport=None, vault=None, desktop=Fals
             "listening": assistant.listening if assistant else False,
             "speaking": bool(assistant and assistant.speech and not assistant.speech.done()),
             "vm": installed(),
+            "live": queue.live.status(),
             "tasks": queue.history(),
         }
 

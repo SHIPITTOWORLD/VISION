@@ -105,6 +105,8 @@ jobs:
           if ($LASTEXITCODE) { throw 'Windows Pilot test failed' }
           & "$app\runtime\python.exe" -I tests/integration/chrome_live.py
           if ($LASTEXITCODE) { throw 'Windows Chrome test failed' }
+          & "$app\runtime\python.exe" -I tests/integration/application.py
+          if ($LASTEXITCODE) { throw 'Chrome application workflow failed' }
           & "$app\runtime\python.exe" -I tests/integration/voice.py
           if ($LASTEXITCODE) { throw 'Windows speech test failed' }
           & "$app\runtime\python.exe" -I tests/integration/wake.py

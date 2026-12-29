@@ -101,7 +101,7 @@ const modes = {
     "Auto",
     "bolt",
     "",
-    "Open email, folders and links locally. Other commands use your selected providers.",
+    "Simple opens run locally. Multi-step Chrome tasks share page text and controls with your model.",
   ],
   ask: [
     "Ask",
@@ -113,19 +113,19 @@ const modes = {
     "Browser",
     "globe",
     "Public page · https://…",
-    "Use the system setting for an isolated browser. A named Chrome profile opens links in your signed-in window.",
+    "Use the system setting for an isolated browser. With a Chrome profile, tasks can share the page text and controls with your model.",
   ],
   windows: [
     "Windows",
     "windows",
     "Desktop or one window title · Calculator",
-    "Desktop shares window titles and selected app text. Enter one window title to restrict access.",
+    "Desktop shares window titles and selected app text. For visual clicks, enter Screen: followed by one window title. Screenshots go to your image model.",
   ],
   vm: [
     "NOCA VM",
     "remote",
     "",
-    "Start a fresh offline Linux desktop. Screenshots go to eligible models. Files disappear when the task ends.",
+    "Run on the live desktop or start a fresh guest for one task. AI tasks share screenshots with eligible models.",
   ],
   noca: [
     "External VM",
@@ -196,6 +196,7 @@ function setMode(next) {
   $("target").placeholder = modes[mode][2];
   $("target").value = mode === "windows" ? "Desktop" : "";
   $("setupVM").hidden = mode !== "noca";
+  renderGuest();
   $("frequency").hidden = mode !== "watch";
   $("hint").textContent =
     mode === "vm" && state && !state.vm
@@ -278,6 +279,7 @@ $("create").onsubmit = async (e) => {
     const speak = $("speak").checked;
     const task = await api("tasks", "POST", {
       approval: $("approval").value,
+      session: mode==="vm" ? state.live?.session || "" : "",
       profile: $("profile").hidden ? "" : $("profile").value,
       mailbox: $("mailbox").value,
       speak,
@@ -328,8 +330,9 @@ let desktopOptions;
 const waitingSpeech = new Set();
 function reviewHint() {
   if (["ask", "noca", "watch"].includes(mode)) return "";
+  if ($("approval").value === "quiet") return " Routine actions run automatically. VISION stops before an action that needs review.";
   if ($("approval").value === "step") return " Review each input.";
-  if (mode === "vm") return " Run approves this disposable desktop task.";
+  if (mode === "vm") return " Run approves this VM task.";
   return " Run approves routine steps. VISION pauses for sensitive or unclear actions.";
 }
 $("approval").onchange = () => {
@@ -339,7 +342,7 @@ function application() {
   const show =
     state?.windows &&
     ["browser", "auto", "windows"].includes(mode) &&
-    /greenhouse\.io/i.test($("prompt").value + " " + $("target").value);
+    /(?:greenhouse\.io|jobs\.(?:eu\.)?lever\.co|jobs\.ashbyhq\.com)/i.test($("prompt").value + " " + $("target").value);
   $("application").hidden = !show;
   $("mailWarning").hidden = !["auto","browser","windows"].includes(mode) || !/\bread\b.*\b(?:emails?|inbox|gmail|mail|unread)\b/i.test($("prompt").value);
   for (const input of $("fields").children) input.disabled = !show;
@@ -361,6 +364,9 @@ async function initializeDesktop() {
       "Your saved Chrome profile is unavailable. Select a different profile.",
     );
   }
+  $("showStatus").checked=desktopOptions.show_status!==false;
+  $("continuous").checked = !!desktopOptions.continuous;
+  if(desktopOptions.device) $("inputDevice").add(new Option(desktopOptions.device,desktopOptions.device,true,true));
   $("profile").value = desktopOptions.profile || "";
   $("mailbox").value = desktopOptions.mailbox || "gmail";
   $("profile").hidden =
@@ -377,7 +383,25 @@ async function initializeDesktop() {
       "Speak or type a command. VISION can answer out loud.";
   }
 }
-for (const key of ["profile", "mailbox", "speak","offline"])
+$("soundSettings").onclick = async () => {
+  $("audioPanel").showModal();
+  const {devices} = await api("audio?devices=true");
+  const chosen = $("inputDevice").value;
+  $("inputDevice").replaceChildren(new Option("Windows default",""));
+  for (const name of new Set([...devices,chosen])) if(name) $("inputDevice").add(new Option(name,name));
+  $("inputDevice").value = chosen;
+};
+$("closeSound").onclick=()=>$("audioPanel").close();
+$("testVoice").onclick=()=>api("audio/test","POST").catch(e=>notice(e.message));
+setInterval(async()=>{
+  if(!$("audioPanel").open) return;
+  try {
+    const {level,heard}=await api("audio");
+    $("level").value=level;
+    $("heard").textContent=state.handsfree==="off"?"Turn on Hey Vision to test your microphone.":state.voice_error || (heard?"Last heard · "+heard:"Say “Hey Vision” and watch the meter.");
+  }catch{}
+},300);
+for (const key of ["profile", "mailbox", "speak","offline","inputDevice","continuous","showStatus"])
   $(key).onchange = async () => {
     if (state.desktop)
       try {
@@ -386,6 +410,9 @@ for (const key of ["profile", "mailbox", "speak","offline"])
           mailbox: $("mailbox").value,
           speak: $("speak").checked,
           offline: $("offline").checked,
+          device: $("inputDevice").value,
+          continuous: $("continuous").checked,
+          show_status:$("showStatus").checked,
         });
         await refresh();
       } catch (e) {
@@ -713,15 +740,15 @@ function renderDetail(job) {
   if (job.wake)
     detail.append(el("p", "", "Scheduled in " + countdown(job.wake)));
   if (job.approval) {
-    const { ticket, description, image } = job.approval;
+    const { ticket, description, image, handoff } = job.approval;
     const box = el("div", "card approval");
     box.append(
-      el("h3", "", "Review the next action"),
+      el("h3", "", handoff?"Your turn in Chrome":"Review the next action"),
       el("div", "answer", description),
     );
     if (image) {
       const img = el("img");
-      img.alt = "NOCA desktop before this action";
+      img.alt = "Target before this action";
       box.append(img);
       if (previousTicket?.ticket === ticket) img.src = previousTicket.src;
       else
@@ -736,7 +763,7 @@ function renderDetail(job) {
     }
     const controls = el("div", "flex");
     if (
-      job.approval_mode !== "task" &&
+      !handoff && job.approval_mode !== "task" &&
       ["vm", "browser", "windows"].includes(job.mode)
     ) {
       controls.append(
@@ -755,7 +782,7 @@ function renderDetail(job) {
       );
     }
     controls.append(
-      button("primary", "Approve once", () => action("approve/" + ticket)),
+      button("primary", handoff?"Continue":"Approve once", () => action("approve/" + ticket)),
       button("outline", "Reject & stop", () => action("stop")),
     );
     box.append(controls);
@@ -921,13 +948,14 @@ function render() {
   $("mute").hidden = !state.speaking && !state.paused && !window.speechSynthesis?.speaking;
   $("pauseSpeech").hidden = !state.desktop || (!state.speaking && !state.paused);
   $("pauseSpeech").textContent = state.paused?"Resume":"Pause";
+  $("activeGuest").hidden=!state.live?.session;
   $("voiceBar").hidden = !state.desktop;
   if (state.desktop) {
     const mode = state.handsfree;
     $("offline").checked = !!state.offline;
     $("handsfree").setAttribute("aria-pressed",String(mode!=="off"));
     $("voiceMode").textContent = ({off:"Hands-free off",starting:"Starting microphone…",active:"Listening for a follow-up",ready:"Listening for “Hey Vision”",speaking:"Speaking",muted:"Listening once"})[mode];
-    $("voiceHint").textContent = state.voice_error || (mode==="off" ? "Turn on the microphone to listen for “Hey Vision” locally." : mode==="speaking" ? "Say “Hey Vision stop” to interrupt." : mode==="active" ? "Speak again within 45 seconds or say “Go to sleep”." : "Try “Hey Vision, open my email”. Say “Stop listening” to turn off the mic.");
+    $("voiceHint").textContent = state.voice_error || (mode==="off" ? "Turn on the microphone to listen for “Hey Vision” locally." : mode==="speaking" ? "Say “Hey Vision stop” to interrupt." : mode==="active" ? ($("continuous").checked?"Listening until you say “Go to sleep”.":"Speak again within 45 seconds or say “Go to sleep”.") : "Try “Hey Vision, open my email”. Say “Stop listening” to turn off the mic.");
   }
   $("hotkeys").hidden = !state.desktop;
   $("hotkeys").textContent =
@@ -1003,6 +1031,7 @@ function render() {
   }
   $("paid").disabled =
     mode === "watch" || !state.providers.some((p) => p.metered);
+  renderGuest();
   $("detail").hidden = !job;
   $("composer").hidden = !!job;
   if (!job) $("detail").replaceChildren();
@@ -1028,13 +1057,69 @@ async function refresh() {
     );
   }
 }
+$("activeGuest").onclick=()=>{select(null);setMode("vm");$("guest").scrollIntoView({block:"center"});};
+let displayed=null, sending=false, reading=false;
+function paintFrame(view){
+  if(!view.image || !view.frame || view.session!==state?.live?.session) return;
+  displayed=view;
+  $("display").src=view.image;
+  $("screen").hidden=false;
+}
+function renderGuest(){
+  const live=state?.live;
+  $("guest").hidden=mode!=="vm" || !state?.vm || !live;
+  if($("guest").hidden) return;
+  const on=!!live.session;
+  $("boot").hidden=on;
+  $("endGuest").hidden=!on;
+  $("endGuest").disabled=live.phase==="ready" && live.busy;
+  $("guestStatus").textContent=live.issue || (live.phase==="starting"?"Booting NOCA · allow a few minutes":live.busy?"VISION is working":on?"Live · click to control":"Offline desktop");
+  if(!on || displayed?.session!==live.session) {
+    displayed=null;
+    $("screen").hidden=true;
+    $("display").removeAttribute("src");
+  }
+  if(live.frame && displayed?.frame!==live.frame && !reading && !sending){
+    reading=true;
+    api("vm/view").then(paintFrame).catch(e=>notice(e.message)).finally(()=>reading=false);
+  }
+}
+$("boot").onclick=async()=>{
+  $("boot").disabled=true;
+  try { await api("vm/start","POST"); await refresh(); }
+  catch(e){ notice(e.message); }
+  finally { $("boot").disabled=false; }
+};
+$("endGuest").onclick=async()=>{
+  if(!confirm("Close the guest and discard its files?"))return;
+  try { await api("vm/stop","POST",{session:state.live.session});await refresh(); }
+  catch(e){notice(e.message);}
+};
+async function guestInput(command){
+  if(sending || !displayed || state.live.busy) return notice("Wait for the desktop to be ready.");
+  sending=true;
+  try{
+    const view=await api("vm/input","POST",{session:displayed.session,frame:displayed.frame,command});
+    paintFrame(view);
+    if(command.startsWith("type ")) $("guestText").value="";
+  }catch(e){notice(e.message);}
+  finally {sending=false;await refresh();}
+}
+$("display").onclick=e=>{
+  const rect=e.currentTarget.getBoundingClientRect();
+  guestInput('point "'+Math.floor((e.clientX-rect.left)*1024/rect.width)+','+Math.floor((e.clientY-rect.top)*720/rect.height)+'"');
+};
+$("typeGuest").onclick=()=>guestInput("type "+JSON.stringify($("guestText").value));
+$("guestText").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();$("typeGuest").click();}};
+$("pressGuest").onclick=()=>guestInput("press "+$("guestKey").value.toLowerCase());
+$("refreshGuest").onclick=()=>guestInput("");
 setMode("auto");
 refresh();
 setInterval(() => {
   if (
     state &&
     !$("setup").open &&
-    (state.desktop ||
+    (state.live?.session || state.desktop ||
       state.phone ||
       state.tasks.some((t) => !finished(t)) ||
       state.providers.some((p) => p.until > Date.now() / 1000))

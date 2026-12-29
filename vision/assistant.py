@@ -107,6 +107,11 @@ if($job.op -eq 'review'){
   $ok.Text='Approve'
   $alt.Top=294
   $alt.Text='Stop task'
+  if($job.text.Contains("Complete this in Chrome, then continue.")){
+    $head.Text="VISION    /    YOUR TURN"
+    $note.Text="Return when you're ready to resume this task."
+    $ok.Text="Continue"
+  }
   $form.AcceptButton=$null
   $form.CancelButton=$alt
 }
@@ -170,6 +175,10 @@ class Assistant:
         self.modal = asyncio.Lock()
         self.enabled = False
         self.ready = False
+        self.device = ""
+        self.continuous = False
+        self.show_status = True
+        self.retry = asyncio.Event()
         self.mic = None
         self.worker = None
         self.deadline = 0
@@ -240,6 +249,7 @@ class Assistant:
         if save:
             self.save_voice(enabled)
         self.enabled = enabled
+        self.retry.set()
         self.error = ""
         if not enabled:
             if self.mic:
@@ -253,7 +263,9 @@ class Assistant:
     async def _listen_loop(self):
         loop = asyncio.get_running_loop()
         while self.enabled:
+            self.retry.clear()
             mic = self.mic = Microphone()
+            mic.device = self.device
             self.sync()
 
             def received(mode, text, owner=mic):
@@ -264,31 +276,48 @@ class Assistant:
                 await asyncio.to_thread(mic.run, received)
             except Exception:
                 if not mic.stopped.is_set():
-                    self.enabled = False
-                    self.error = "Hands-free stopped. Check microphone access, the recording device and the VISION speech installation."
+                    self.error = "Microphone unavailable. Check Windows microphone access or select another input. Retrying in 5 seconds."
             finally:
                 mic.stopped.set()
                 self.ready = False
                 self.mic = None
                 self.sync()
+            if self.enabled:
+                try:
+                    await asyncio.wait_for(self.retry.wait(), 5)
+                except TimeoutError:
+                    pass
+
+    def audio_settings(self, device, continuous):
+        self.continuous = continuous
+        if self.deadline:
+            self.extend()
+        if device != self.device:
+            self.device = device
+            self.sleep()
+            if self.mic:
+                self.mic.stopped.set()
+            self.retry.set()
+
+    def extend(self):
+        self.deadline = float("inf") if self.continuous else time.monotonic() + FOLLOWUP
 
     def receive(self, mic, mode, text):
         if self.mic is not mic or not self.enabled or mic.stopped.is_set():
             return
         if text is None:
             self.ready = True
+            self.error = ""
             self.sync()
             return
         if self.status != mode:
             return
         if mode == "ready":
             self.sleep()
-        self.deadline = time.monotonic() + FOLLOWUP
+        self.extend()
         self.sync()
         if not text:
-            import winsound
-
-            winsound.MessageBeep()
+            self.say("I'm here. What can I do?")
             return
         try:
             self.dispatch(text, True)
@@ -369,7 +398,7 @@ class Assistant:
             if self.speech is asyncio.current_task():
                 self.speech = self.current = None
                 if self.deadline:
-                    self.deadline = time.monotonic() + FOLLOWUP
+                    self.extend()
                 self.sync()
 
     async def hear(self):
@@ -389,6 +418,27 @@ class Assistant:
 
     def dispatch(self, prompt, voice):
         words = prompt.lower().strip(" .!?")
+        if words in ("continue", "continue task", "resume task", "i'm done", "i am done"):
+            pending = [
+                (uid, ticket)
+                for uid, (ticket, _, info) in self.queue.pending.items()
+                if info.get("handoff")
+            ]
+            if len(pending) == 1:
+                self.queue.approve(*pending[0])
+                self.say("Continuing.")
+                return
+        if words in (
+            "start virtual desktop",
+            "start the virtual desktop",
+            "open virtual desktop",
+            "start the virtual machine",
+            "start noca",
+        ):
+            self.queue.live.launch()
+            self.say("Starting the offline desktop. I'll let you know when it's ready.")
+            self.spawn(self.announce_guest(self.queue.live.boot))
+            return
         if words == "stop reading":
             for uid in list(self.queue.mail):
                 self.queue.stop(uid)
@@ -426,6 +476,7 @@ class Assistant:
             kind = "windows"
         req = Request(
             mode=kind,
+            session=self.queue.live.session if kind == "vm" else "",
             prompt=prompt,
             target="Desktop" if kind == "windows" else "",
             profile=self.profile,
@@ -436,11 +487,16 @@ class Assistant:
         if voice and self.deadline <= time.monotonic():
             self.sleep()
         if voice:
-            self.deadline = time.monotonic() + FOLLOWUP
+            self.extend()
         uid = self.queue.submit(req, dialogue=list(self.dialogue) if voice else None)
         if voice:
             self.questions[uid] = self.generation
         self.sync()
+
+    async def announce_guest(self, boot):
+        await asyncio.shield(boot)
+        if self.enabled and self.deadline:
+            self.say(self.queue.live.issue or "Your virtual desktop is ready.")
 
     def complete(self, job):
         if self.questions.pop(job["id"], None) != self.generation:
@@ -448,7 +504,7 @@ class Assistant:
         if job["mode"] == "ask" and job["state"] == "done":
             self.dialogue.append((job["prompt"][:1600], job["result"][:3000]))
         if self.deadline:
-            self.deadline = time.monotonic() + FOLLOWUP
+            self.extend()
         self.sync()
 
     def report(self, exc):
@@ -472,6 +528,9 @@ class Assistant:
             self.report(exc)
 
     def review(self, job, ticket, label, decision):
+        if job["approval"].get("handoff") and self.enabled:
+            self.say(label + " Say Hey Vision, continue when ready.")
+
         async def run():
             async with self.modal:
                 if decision.done():
@@ -518,7 +577,10 @@ class Assistant:
     def start(self):
         if sys.platform == "win32":
             self.loop = asyncio.get_running_loop()
+            from .overlay import display
+
             self.pump = self.spawn(self.hotkeys())
+            self.spawn(display(self))
             if self.enabled:
                 self.configure(True, save=False)
 

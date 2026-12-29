@@ -39,7 +39,7 @@
         <div id="routes"></div>
       </section>
       <div class="version">
-        VISION &nbsp; / &nbsp; 0.5.0
+        VISION &nbsp; / &nbsp; 0.6.0
         <a
           href="https://github.com/SHIPITTOWORLD/VISION"
           target="_blank"
@@ -73,6 +73,7 @@
           >
             <span data-icon="phone"></span><span id="pairLabel">Android</span>
           </button>
+          <button class="outline" id="activeGuest" hidden>Live VM</button>
           <button id="manage" class="outline">
             <span data-icon="key"></span> API keys
           </button>
@@ -81,8 +82,19 @@
       <section id="voiceBar" hidden aria-label="Windows voice controls">
         <button type="button" id="handsfree" class="outline" aria-pressed="false"><span data-icon="mic"></span> Hey Vision</button>
         <div><strong id="voiceMode" aria-live="polite">Hands-free off</strong><small id="voiceHint">Turn on the microphone to listen for “Hey Vision” locally.</small></div>
+        <button type="button" class="outline" id="soundSettings">Audio</button>
         <label><input type="checkbox" id="offline" /> Local only</label>
       </section>
+      <dialog id="audioPanel">
+        <div class="flex"><h2>Voice &amp; audio</h2><button type="button" class="outline" id="closeSound">Close</button></div>
+        <label>Hands-free microphone<select id="inputDevice"><option value="">Windows default</option></select></label>
+        <meter id="level" value="0" max="100" aria-label="Microphone level"></meter>
+        <p id="heard"></p>
+        <label><input id="continuous" type="checkbox"> Keep listening after “Hey Vision”</label>
+        <p>Anyone nearby can give commands until you say “Go to sleep”. Voice recognition runs here. Commands may use your configured models.</p>
+        <label><input id="showStatus" type="checkbox" checked> Show voice and task status over other apps</label>
+        <button type="button" id="testVoice">Test speaker</button>
+      </dialog>
       <section id="composer">
         <div class="hero">
           <svg id="orb" viewBox="-180 -75 360 150" aria-hidden="true"></svg>
@@ -93,6 +105,23 @@
         </div>
         <form id="create">
           <div id="modes" role="group" aria-label="Workspace"></div>
+          <section id="guest" hidden aria-label="Live NOCA desktop">
+            <div class="flex"><strong id="guestStatus">Offline desktop</strong>
+              <button class="outline" type="button" id="boot">Start live desktop</button>
+              <button class="outline danger" type="button" id="endGuest" hidden>Close desktop</button>
+            </div>
+            <div id="screen" hidden>
+              <img id="display" alt="NOCA live desktop" draggable="false">
+              <div class="flex">
+                <input id="guestText" aria-label="Type into the guest" placeholder="Type into the guest…" maxlength="500">
+                <button class="outline" type="button" id="typeGuest">Type</button>
+                <select id="guestKey" aria-label="Guest key"><option>Enter</option><option>Tab</option><option>Escape</option><option>Backspace</option><option>Space</option><option>Up</option><option>Down</option><option>Left</option><option>Right</option></select>
+                <button class="outline" type="button" id="pressGuest">Press</button>
+                <button class="outline" type="button" id="refreshGuest">Refresh</button>
+              </div>
+            </div>
+            <p id="guestHelp">Click and type yourself or run a task here. This offline desktop keeps files in memory until you close it or quit VISION.</p>
+          </section>
           <div id="targetRow" class="flex" hidden>
             <input
               type="text"
@@ -117,7 +146,7 @@
             aria-label="Task"
           ></textarea>
           <details id="application" hidden>
-            <summary>Prepare a Greenhouse application</summary>
+            <summary>Prepare a job application</summary>
             <p>
               Fill empty fields in the open Chrome profile. Only enter details
               you want the site to receive. Review the form yourself before
@@ -172,6 +201,7 @@
             </select>
             <select id="approval" aria-label="Action review">
               <option value="task">Approve task</option>
+              <option value="quiet">No prompts · stop at review</option>
               <option value="step">Review each step</option>
             </select>
             <label id="speakLabel"

@@ -1016,3 +1016,15 @@ summary {
   #voiceBar,header,header>.flex { flex-wrap: wrap; height: auto; gap: 10px; }
   #voiceBar div { order: 3; width: 100%; }
 }
+#audioPanel {max-width:min(94vw,510px); padding:28px}
+#audioPanel .flex {justify-content:space-between}
+#audioPanel p {font-size:14px;line-height:1.55;color:#a7bdc8}
+#audioPanel select, #level {display:block;width:100%;margin:12px 0}
+#level {accent-color:#76e2d6;height:14px}
+#guest {padding:14px; background:#0a1720; border:1px solid #294653; border-radius:14px; margin:12px 0}
+#guest .flex {gap:8px; flex-wrap:wrap; align-items:center}
+#guestStatus {color:#75e2d6; margin-right:auto}
+#guestHelp {margin:10px 0 0; color:#a5becb; font-size:14px}
+#guestText {min-width:100px; flex:1}
+#guestKey {width:auto}
+#display {width:100%;display:block;cursor:crosshair;margin:14px auto;border-radius:6px}

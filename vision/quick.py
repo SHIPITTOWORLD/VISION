@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote_plus, urlsplit
 
 from .providers import Problem
-from .windows import PROGRAMS
+from .windows import PROGRAMS, launch_registered, start_menu
 
 SITES = {
     "gmail": "https://mail.google.com/mail/u/0/#inbox",
@@ -33,7 +33,14 @@ FOLDERS = {
 MAIL = re.compile(r"\b(?:inbox|gmail|outlook|e[- ]?mails?|mail)\b", re.I)
 OPEN = r"(?:open|start|launch|go to|show(?: me)?|bring up|take me to|pull up|check|read(?: out)?|summari[sz]e)"
 URL = re.compile(r'https://[^\s<>"\x00-\x1f]+', re.I)
-JOBS = {"job-boards.greenhouse.io", "boards.greenhouse.io", "job-boards.eu.greenhouse.io"}
+JOBS = {
+    "jobs.lever.co",
+    "jobs.eu.lever.co",
+    "jobs.ashbyhq.com",
+    "job-boards.greenhouse.io",
+    "boards.greenhouse.io",
+    "job-boards.eu.greenhouse.io",
+}
 
 
 def profiles():
@@ -119,6 +126,12 @@ def plan(mode, text, target="", selected="", known=None, mailbox="gmail"):
     lower = re.sub(r"\bun read\b", "unread", lower)
     link = URL.search(text)
     url = target.strip() if mode == "browser" else (link.group().rstrip(".,;)") if link else "")
+    if not url and mode == "auto":
+        site = re.fullmatch(
+            r"(?:open |go to |visit )?((?:[\w-]+\.)+[a-z]{2,}(?:/\S*)?)", clean, re.I
+        )
+        if site:
+            url = "https://" + site[1]
     if mode == "browser" and not url and not re.match(OPEN, lower):
         return None
     if not url and mode != "browser":
@@ -158,7 +171,9 @@ def plan(mode, text, target="", selected="", known=None, mailbox="gmail"):
         search = re.fullmatch(
             r"(?:search (?:google|the web|online|youtube) for|google|look up) (.+)", clean, re.I
         )
-        if search:
+        if search and not re.search(
+            r"\b(?:and then|and (?:open|find|click|read|pick|compare)|then)\b", lower
+        ):
             site = (
                 "https://www.youtube.com/results?search_query="
                 if "youtube" in lower[:16]
@@ -170,11 +185,21 @@ def plan(mode, text, target="", selected="", known=None, mailbox="gmail"):
                 rf"{OPEN} (?:my |the )?{re.escape(app.lower())}(?: folder| app)?(?: please)?", lower
             ):
                 return Quick("folder" if app in FOLDERS else "app", app)
+        simple = re.fullmatch(r"(?:open|start|launch) (?:the )?([\w .+()&'-]{1,90})", lower)
+        if (
+            simple
+            and not MAIL.search(lower)
+            and not any(s in lower for s in [*SITES, "chrome", "profile", " and "])
+        ):
+            choices = [name for name in start_menu() if name.casefold() == simple[1].casefold()]
+            if len(choices) == 1:
+                return Quick("installed", choices[0])
     if (
         url
         and mode == "browser"
         and not selected
         and not re.search(r"\bchrome\b", lower)
+        and not re.search(r"\b(?:apply|application)\b", lower)
         and not is_application(url, lower)
     ):
         return None
@@ -207,31 +232,50 @@ def plan(mode, text, target="", selected="", known=None, mailbox="gmail"):
     elif is_application(url, lower):
         parsed = urlsplit(url)
         query = parse_qs(parsed.query)
-        if parsed.path.rstrip("/").endswith("/embed/job_app") and not (
-            query.get("token") and query.get("for")
+        if (
+            parsed.hostname
+            and parsed.hostname.endswith(".greenhouse.io")
+            and parsed.path.rstrip("/").endswith("/embed/job_app")
+            and not (query.get("token") and query.get("for"))
         ):
             raise Problem(
                 "Paste the complete Greenhouse job link including the company (for) and job ID (token). The shortened /embed/job_app link cannot identify a job."
             )
-        name, kind = "Greenhouse application", "application"
-    elif (
-        mode == "auto"
-        and not selected
-        and not re.search(r"\bchrome\b", lower)
+        name, kind = "job application", "application"
+    profile = resolve_profile(clean, selected, known if known is not None else profiles())
+    # Opening a link is only the terminal step for a navigation-only request.
+    intent = URL.sub(" ", lower).strip(" .,")
+    if (
+        kind == "link"
+        and intent
         and (
-            not re.match(rf"^{OPEN}\b", lower)
-            or re.search(r"\b(?:find|summari[sz]e|read|extract|fill|click|compare|apply)\b", lower)
+            re.search(
+                r"\b(?:and|then|find|look for|summari[sz]e|read|extract|fill|click|compare|apply|write|check|complete|draft|submit|download|search|select|tell|list|what|how|when|why|review|prepare|order|add|buy|book|choose)\b",
+                intent,
+            )
+            or not re.match(
+                r"^(?:open|go to|navigate to|visit|show|launch|take me to|bring up|pull up|(?:www\.)?[\w-]+\.)",
+                intent,
+            )
         )
     ):
-        return None
-    profile = resolve_profile(clean, selected, known if known is not None else profiles())
+        if not (
+            profile
+            or re.search(r"\bchrome\b", lower)
+            or mode == "windows"
+            or (sys.platform == "win32" and re.search(r"\b(?:apply|application)\b", intent))
+        ):
+            return None
+        kind = "work"
     return Quick(
         kind,
         name,
         url,
         profile,
         bool(
-            profile or kind in ("inbox", "application", "unread") or re.search(r"\bchrome\b", lower)
+            profile
+            or kind in ("inbox", "application", "unread", "work")
+            or re.search(r"\bchrome\b", lower)
         ),
     )
 
@@ -264,6 +308,12 @@ def launch(action):
         user.keybd_event(key, 0, 0, 0)
         user.keybd_event(key, 0, 2, 0)
         return action.name.capitalize() + "."
+    if action.kind == "installed":
+        app = start_menu().get(action.name)
+        if not app:
+            raise Problem("That app is no longer registered in Start.")
+        launch_registered(app)
+        return f"Asked Windows to open {action.name}."
     if action.kind == "chrome":
         args = [chrome(), "--new-window"]
         if action.profile:

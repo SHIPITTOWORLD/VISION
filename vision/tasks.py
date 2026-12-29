@@ -5,27 +5,29 @@ import json
 import re
 import secrets
 import sqlite3
+import sys
 import threading
 import time
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .actions import command, describe
+from .actions import Handoff, command, describe
 from .approval import routine
 from .browser import Browser, NotDispatched, public_origin
 from .chrome import native_preview
+from .chrome_task import ChromeTask
 from .engines.noca.audit import redact
 from .mail import read_unread
 from .providers import Budget, Problem
 from .quick import URL, launch, plan
 from .remote import Remote
-from .vm import VirtualDesktop, installed
+from .vm import LiveDesktop, VirtualDesktop, installed
 from .windows import Windows
 
 TARGETS = {"vm": VirtualDesktop, "browser": Browser, "windows": Windows, "noca": Remote}
 FINISHED = {"done", "failed", "stopped"}
-MAX_ACTIONS = 24
+MAX_ACTIONS = 72
 
 
 class Contact(BaseModel):
@@ -43,7 +45,8 @@ class Request(BaseModel):
     prompt: str = Field(min_length=1, max_length=8000)
     target: str = Field(default="", max_length=1500)
     paid_limit: int = Field(default=0, ge=0, le=20, strict=True)
-    approval: Literal["step", "task"] = "step"
+    approval: Literal["step", "task", "quiet"] = "step"
+    session: str = Field(default="", max_length=24)
     profile: str = Field(default="", max_length=64)
     mailbox: Literal["gmail", "outlook"] = "gmail"
     speak: bool = False
@@ -68,6 +71,7 @@ class Queue:
         self.pictures = {}
         self.final_views = {}
         self.vm = asyncio.Lock()
+        self.live = LiveDesktop()
         self.slots = asyncio.Semaphore(4)
         self.conversation = asyncio.Semaphore(2)
         self.desktop = asyncio.Lock()
@@ -123,6 +127,7 @@ class Queue:
                 update={
                     "approval": "step",
                     "speak": False,
+                    "session": "",
                     "profile": "",
                     "contact": None,
                     "resume": "",
@@ -146,6 +151,21 @@ class Queue:
                     req = req.model_copy(update={"mode": "ask"})
             if direct is not None:
                 req = req.model_copy(update={"mode": "auto", "target": direct.url})
+        if direct and (
+            direct.kind == "work"
+            or (
+                direct.kind == "application"
+                and sys.platform == "win32"
+                and any(not r.metered or req.paid_limit for r in self.router.routes.values())
+            )
+        ):
+            req = req.model_copy(update={"mode": "browser", "profile": direct.profile})
+        if source == "Desktop" and re.search(
+            r"\b(?:no approvals?|without (?:asking|approval)|do not ask (?:me )?for approval|don't ask (?:me )?for approval)\b",
+            URL.sub("", req.prompt),
+            re.I,
+        ):
+            req = req.model_copy(update={"approval": "quiet"})
         if self.router.offline:
             if req.mode in ("browser", "watch", "noca") or (direct and direct.url):
                 raise Problem(
@@ -156,6 +176,8 @@ class Queue:
                     "This task needs a model. Choose an installed Ollama model or turn off Local only."
                 )
         if req.mode == "vm":
+            if req.session and (req.session != self.live.session or self.live.phase != "ready"):
+                raise Problem("Wait for the live session to be ready or start a new VM.")
             if req.target:
                 raise Problem("The built-in VM does not accept a target.")
             if not installed():
@@ -169,7 +191,7 @@ class Queue:
             raise Problem("Choose the page, window or sandbox for this task.")
         if req.mode == "watch" and req.paid_limit:
             raise Problem("Page watches only run on providers marked unmetered.")
-        if not direct and not any(
+        if (not direct or req.mode == "browser") and not any(
             not r.metered or req.paid_limit for r in self.router.routes.values()
         ):
             raise Problem("Add a provider or allow metered requests for this task.")
@@ -254,6 +276,7 @@ class Queue:
             self.stop(uid)
         await asyncio.gather(*self.active.values(), return_exceptions=True)
         await asyncio.sleep(0)
+        await self.live.shutdown()
         self.db.close()
 
     async def _quick(self, action, req, event, uid):
@@ -327,8 +350,13 @@ class Queue:
             ):
                 if direct:
                     async with self.desktop:
-                        result = await self._quick(direct, req, event, job["id"])
-                    job["steps"] = 1
+                        if req.mode == "browser":
+                            result = await self._operate(
+                                req, job, event, budget, ChromeTask(direct, req)
+                            )
+                        else:
+                            result = await self._quick(direct, req, event, job["id"])
+                            job["steps"] = 1
                 elif req.mode == "ask":
                     result = await self.router.complete(
                         "You are VISION. Answer directly. You have no browser or desktop in Ask mode."
@@ -347,8 +375,14 @@ class Queue:
                     )
                 elif req.mode == "vm":
                     event("running", "Waiting for the virtual desktop")
-                    async with self.vm:
-                        result = await self._operate(req, job, event, budget)
+                    if req.session:
+                        async with self.live.lock:
+                            if req.session != self.live.session:
+                                raise Problem("This session was closed.")
+                            result = await self._operate(req, job, event, budget, self.live)
+                    else:
+                        async with self.vm:
+                            result = await self._operate(req, job, event, budget)
                 elif req.mode == "windows":
                     async with self.desktop:
                         result = await self._operate(req, job, event, budget)
@@ -411,14 +445,16 @@ class Queue:
             )
             await asyncio.sleep(req.interval)
 
-    async def _operate(self, req, job, event, budget):
-        target = TARGETS[req.mode](req.target)
+    async def _operate(self, req, job, event, budget, target=None):
+        target = target or TARGETS[req.mode](req.target)
         status = "failed"
         history = []
         try:
             event(
                 "running",
-                "Starting a fresh NOCA VM · allow a few minutes"
+                "Resuming your live NOCA desktop"
+                if req.session
+                else "Starting a fresh NOCA VM · allow a few minutes"
                 if req.mode == "vm"
                 else "Opening target",
             )
@@ -427,11 +463,11 @@ class Queue:
                 event("running", "NOCA is ready · reading the virtual display")
             corrections = 0
             prior = None
-            for _ in range(MAX_ACTIONS + 4):
+            for _ in range(MAX_ACTIONS + 20):
                 obs = await target.observe()
                 context = dict(
                     goal=URL.sub(lambda m: redact(m.group()), req.prompt),
-                    completed=history,
+                    completed=history[-20:],
                     observation=redact(obs.text) if req.mode == "browser" else obs.text,
                     controls=[f"#{i} {redact(name)}" for i, name in enumerate(obs.labels, 1)],
                 )
@@ -445,13 +481,26 @@ class Queue:
                 try:
                     action = command(self._clean(raw), obs)
                 except Problem:
-                    if corrections >= 2:
+                    if corrections >= 4:
                         raise
                     corrections += 1
                     history.append(
                         "Invalid response. No input occurred. Return a single valid command."
                     )
                     event("running", "Correcting an invalid command before input")
+                    continue
+                if isinstance(action, Handoff):
+                    label = "Complete this in Chrome, then continue. " + action.text
+                    if job["approval_mode"] == "quiet":
+                        raise Problem(
+                            "Stopped before manual input. "
+                            + action.text
+                            + " The Chrome window stays open."
+                        )
+                    await self._confirm(job, label, None, handoff=True)
+                    history.append("User returned after manual input. Verify the latest state.")
+                    event("running", "Resuming the same Chrome tab")
+                    prior = None
                     continue
                 if isinstance(action, str):
                     if not action:
@@ -463,25 +512,30 @@ class Queue:
                     status = "succeeded"
                     return action
                 if job["steps"] >= MAX_ACTIONS:
-                    raise Problem("Reached 24 actions. Review the target before continuing.")
+                    raise Problem("Reached 72 actions. Review the target before continuing.")
                 label = self._clean(redact(describe(action, obs)))
                 signature = (label, obs.text, tuple(obs.labels), obs.image)
                 if prior == signature and action.action != "key_press":
                     raise Problem(
                         "The last input left the screen unchanged. I stopped instead of repeating it."
                     )
-                if job["approval_mode"] != "task" or not routine(req.mode, action, obs):
+                if job["approval_mode"] == "step" or not routine(req.mode, action, obs):
+                    if job["approval_mode"] == "quiet":
+                        raise Problem(
+                            "Stopped before an action that needs review. No input was sent for this step."
+                        )
                     await self._confirm(job, label, obs.image)
                     event("running", "Approved · " + action.action)
                 try:
                     await target.execute(action, obs)
                 except NotDispatched as exc:
-                    if corrections >= 2:
+                    if corrections >= 4:
                         raise
                     corrections += 1
                     history.append(f"No input occurred. {exc}")
                     event("running", f"{exc} Reading the page again.")
                     continue
+                corrections = 0
                 prior = signature
                 history.append(label)
                 job["steps"] += 1
@@ -493,19 +547,24 @@ class Queue:
         finally:
             await target.close(status)
 
-    async def _confirm(self, job, label, image):
+    async def _confirm(self, job, label, image, handoff=False):
         uid = job["id"]
         ticket = secrets.token_hex(16)
         decision = asyncio.get_running_loop().create_future()
         if image:
             self.pictures[uid] = image
-        job["approval"] = {"ticket": ticket, "description": label, "image": bool(image)}
+        job["approval"] = {
+            "ticket": ticket,
+            "description": label,
+            "image": bool(image),
+            "handoff": handoff,
+        }
         self.pending[uid] = (ticket, decision, job["approval"])
         self.event(job, "approval", "Waiting for your approval")
         try:
-            if self.assistant and not image:
+            if self.assistant and (not image or job["mode"] == "windows"):
                 self.assistant.review(job, ticket, label, decision)
-            scope = await asyncio.wait_for(decision, timeout=300)
+            scope = await asyncio.wait_for(decision, timeout=900 if handoff else 300)
             if scope == "task" and job["mode"] in ("vm", "windows", "browser"):
                 job["approval_mode"] = "task"
         except TimeoutError:

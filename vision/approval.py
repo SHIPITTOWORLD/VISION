@@ -3,7 +3,7 @@
 import re
 from urllib.parse import urlsplit
 
-from .actions import Click, Hotkey, KeyPress
+from .actions import Click, Fill, Hotkey, KeyPress
 
 RISK = re.compile(
     r"\b(?:send|submit|publish|post|reply|forward|share|apply|invite|upload|attach|"
@@ -14,7 +14,7 @@ RISK = re.compile(
     re.I,
 )
 NAV = re.compile(
-    r"^(?:open|show|view|expand|collapse|close menu|more|next page|previous page|search|"
+    r"^(?:open|show|view|expand|collapse|close menu|more|next|previous|continue|search|"
     r"filter|sort|read|back|inbox|home|unread|all mail|details|menu|releases?)(?:\s|$)",
     re.I,
 )
@@ -27,17 +27,34 @@ def routine(mode, action, obs):
         return True
     if mode not in ("windows", "browser"):
         return False
+    if isinstance(action, Fill):
+        return obs.live and not RISK.search(obs.labels[action.index])
     if isinstance(action, KeyPress):
         return action.key in SCROLL
     if isinstance(action, Hotkey):
         return action.keys in (["ctrl", "f"], ["ctrl", "home"], ["ctrl", "end"], ["shift", "tab"])
     if isinstance(action, Click):
+        if obs.image:
+            return False
+        if action.button == "right":
+            return mode == "windows"
         index = int(action.target.ref[2:]) - 1
         label = obs.labels[index]
         if mode == "windows" and label.startswith(("Launch ", "Switch to window: ")):
             return True
+        if obs.live and re.fullmatch(
+            r"(?:Hyperlink|Button) (?:Apply now|Apply for this job|Start application|Show application)",
+            label,
+            re.I,
+        ):
+            return True
         if RISK.search(label):
             return False
+        if obs.live:
+            kind, _, name = label.partition(" ")
+            return kind in ("Edit", "ComboBox", "TabItem") or (
+                kind in ("Hyperlink", "Button", "ListItem") and bool(NAV.match(name))
+            )
         if mode == "browser":
             if index >= len(obs.roles):
                 return False
@@ -49,7 +66,7 @@ def routine(mode, action, obs):
                 return True
             return role in ("button", "summary") and bool(NAV.match(label.partition(" ")[2]))
         kind, _, name = label.partition(" ")
-        return kind == "Edit" or (
+        return kind in {"Edit", "TabItem", "TreeItem"} or (
             kind in {"ListItem", "TabItem", "Button", "Hyperlink", "TreeItem"}
             and bool(NAV.match(name))
         )

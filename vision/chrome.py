@@ -37,6 +37,13 @@ def matching_page(actual, wanted):
         a, b = urlsplit(actual), urlsplit(wanted)
         if a.scheme != "https" or a.netloc != b.netloc or b.scheme != "https":
             return False
+        if b.hostname in {"jobs.lever.co", "jobs.eu.lever.co", "jobs.ashbyhq.com"}:
+            base = b.path.rstrip("/")
+            return a.path.rstrip("/") in {
+                base,
+                base + "/apply",
+                base + "/application",
+            } and parse_qs(a.query) == parse_qs(b.query)
         if b.hostname in JOBS:
             return a.path == b.path and parse_qs(a.query) == parse_qs(b.query)
         if b.hostname == "mail.google.com":
@@ -68,7 +75,7 @@ def address(doc):
         return ""
 
 
-def read_tree(doc, auto, *, attachments=None):
+def read_tree(doc, auto, *, attachments=None, controls=None, lines=None):
     from uiautomation import uiautomation as U
 
     iu = U._AutomationClient.instance().IUIAutomation
@@ -89,6 +96,36 @@ def read_tree(doc, auto, *, attachments=None):
             continue
         role = (entry.CachedLocalizedControlType or "").lower()
         name = " ".join((entry.CachedName or "").split())
+        if (
+            lines is not None
+            and kind in ("TextControl", "HeadingControl")
+            and name
+            and len(lines) < 300
+        ):
+            if not lines or name != lines[-1]:
+                lines.append(name[:500])
+        if (
+            controls is not None
+            and len(controls) < 240
+            and kind
+            in {
+                "HyperlinkControl",
+                "ButtonControl",
+                "EditControl",
+                "CheckBoxControl",
+                "RadioButtonControl",
+                "ComboBoxControl",
+                "ListItemControl",
+                "TabItemControl",
+                "MenuItemControl",
+            }
+            and not re.search(
+                r"password|one.time.code|passcode|credit.card|\b(?:pin|otp|cvv|ssn)\b", name, re.I
+            )
+        ):
+            controls.append(
+                (kind.removesuffix("Control"), name, auto.Control.CreateControlFromElement(entry))
+            )
         if attachments is not None:
             clean = name.strip(" *:").lower().removesuffix(": no file chosen")
             if kind == "TextControl" and clean:

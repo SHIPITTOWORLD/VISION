@@ -21,7 +21,7 @@ $button.Width = 240
 $button.Height = 60
 $button.Left = 60
 $button.Top = 50
-$button.Add_Click({$button.Text = 'Pilot confirmed'})
+$button.Add_Click({if($button.Text -eq 'Check Pilot'){$button.Text = 'Pilot confirmed'}else{$button.Text='Visual confirmed'}})
 $form.Controls.Add($button)
 $form.Add_Shown({$form.Activate()})
 [void]$form.ShowDialog()
@@ -54,6 +54,16 @@ async def check():
         result = await window.observe()
         assert any("Pilot confirmed" in label for label in result.labels), result.labels
         print("Windows Pilot clicked the fixture and observed the updated label.", flush=True)
+        visual = Windows("Screen: " + name)
+        await visual.start()
+        screenshot = await visual.observe()
+        assert screenshot.image.startswith("data:image/png;base64,")
+        await visual.execute(command('point "180,105"', screenshot), screenshot)
+        await asyncio.sleep(0.4)
+        updated = await window.observe()
+        assert any("Visual confirmed" in label for label in updated.labels), updated.labels
+        await visual.close("finished")
+        print("Verified screenshot and click within the selected window.", flush=True)
     finally:
         await window.close("finished")
         if form.returncode is None:

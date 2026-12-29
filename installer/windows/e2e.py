@@ -62,6 +62,20 @@ async def exercise():
                     await page.locator("#save").click()
                     await page.locator("[data-mode=vm]").click()
                     assert not await page.locator("#target").is_visible()
+                    await page.locator("#boot").click()
+                    screen = page.locator("#display")
+                    await screen.wait_for(timeout=300000)
+                    await page.wait_for_function(
+                        "document.querySelector('#display').naturalWidth === 1024"
+                    )
+                    print("Live guest booted via the console", flush=True)
+                    old = await screen.get_attribute("src")
+                    await page.locator("#guestText").fill("Manual input")
+                    await page.locator("#typeGuest").click()
+                    await page.wait_for_function(
+                        "old=>document.querySelector('#display').src!==old", arg=old, timeout=90000
+                    )
+                    print("Manual input changed the guest frame", flush=True)
                     await page.locator("#prompt").fill("Type VISION works into the editor.")
                     await page.locator("#run").click()
                     print("VM task submitted from the console", flush=True)
@@ -77,9 +91,19 @@ async def exercise():
                     await page.locator(".vm-result img[src]").wait_for()
                     assert len(frames) == 3 and frames[1] != frames[2]
                     print(
-                        "Fresh VM, screenshots, no repeated approvals, input, final frame and teardown passed.",
+                        "Live VM screenshots, no repeated approvals, input and final frame passed.",
                         flush=True,
                     )
+                    await page.locator("#new").click()
+                    await page.locator("[data-mode=vm]").click()
+                    await page.wait_for_function(
+                        "last=>document.querySelector('#display').src===last",
+                        arg="data:image/png;base64," + base64.b64encode(frames[-1]).decode(),
+                    )
+                    page.on("dialog", lambda dialog: dialog.accept())
+                    await page.locator("#endGuest").click()
+                    await page.locator("#boot").wait_for()
+                    print("Verified live desktop retention and explicit shutdown", flush=True)
                 finally:
                     await browser.close()
         finally:
