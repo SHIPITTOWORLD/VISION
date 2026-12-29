@@ -107,7 +107,11 @@ if($job.op -in @('review','handoff','submit')){
   $inputBox.ScrollBars='Vertical'
   $inputBox.Font=$form.Font
   $inputBox.Height=190
-  $inputBox.Text=$job.text
+  $inputBox.Text=([string]$job.text -replace '\r?\n', [Environment]::NewLine)
+  $inputBox.BackColor=[Drawing.ColorTranslator]::FromHtml('#132c3b')
+  $inputBox.ForeColor=[Drawing.Color]::White
+  $inputBox.BorderStyle='None'
+  $inputBox.HideSelection=$true
   $note.Top=254
   $note.Text='Only this action will be approved.'
   $ok.Top=294
@@ -136,7 +140,11 @@ if($job.op -in @('review','handoff','submit')){
   $form.AcceptButton=$null
   $form.CancelButton=$alt
 }
-$form.Add_Shown({$form.Activate(); $inputBox.Focus() | Out-Null})
+$form.Add_Shown({
+  $form.Activate()
+  $inputBox.Focus() | Out-Null
+  if($inputBox.ReadOnly){$inputBox.Select(0,0); $inputBox.ScrollToCaret()}
+})
 $reply=$form.ShowDialog()
 if($job.op -in @('review','handoff','submit')){
   if($reply -eq 'OK'){ [Console]::Write('yes') } else { [Console]::Write('no') }
@@ -735,15 +743,18 @@ class Assistant:
                 "Please review the application in Chrome. Choose Submit once when you're ready."
             )
 
+        details = (
+            f"{job['target']}\n\n{label}"
+            if op == "submit"
+            else f"{job['target']}\n{job['prompt'][:300]}\n\n{label}"
+        )
+
         async def run():
             async with self.modal:
                 if decision.done():
                     return
                 try:
-                    reply = await native(
-                        op,
-                        f"{job['target']}\n{job['prompt'][:300]}\n\nProposed action\n{label}",
-                    )
+                    reply = await native(op, details)
                     if decision.done():
                         return
                     if reply == "yes":

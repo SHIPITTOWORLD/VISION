@@ -27,7 +27,7 @@ def test():
         Add-Type -AssemblyName System.Speech
         $s=New-Object System.Speech.Synthesis.SpeechSynthesizer
         $i=0
-        foreach($sentence in 'Hey Vision', 'Hey Vision open my email', 'open calculator', 'the weather is sunny', 'Hey Vision stop', 'Hey Vision read all my unread emails in August Chrome') {
+        foreach($sentence in 'Hey Vision', 'Hey Vision open my email', 'open calculator', 'the weather is sunny', 'Hey Vision stop', 'Hey Vision read all my unread emails in August Chrome', 'Hey Vision apply to this job in August Chrome', 'Hello Vision') {
           $s.SetOutputToWaveFile((Join-Path $pwd "$i.wav"))
           $s.Speak($sentence)
           $s.SetOutputToNull()
@@ -40,7 +40,9 @@ def test():
             check=True,
         )
         results = []
-        for i, mode in enumerate(["ready", "ready", "active", "ready", "speaking", "ready"]):
+        for i, mode in enumerate(
+            ["ready", "ready", "active", "ready", "speaking", "ready", "ready", "ready"]
+        ):
             with wave.open(str(Path(work) / f"{i}.wav")) as sound:
                 rate = sound.getframerate()
                 assert sound.getnchannels() == 1 and sound.getsampwidth() == 2
@@ -66,6 +68,8 @@ def test():
             known={"Default": "Home", "Profile 3": "August"},
         )
         assert result and result.kind == "unread" and result.profile == "Profile 3", results[5]
+        assert results[6] == "apply to this job in august chrome", results[6]
+        assert results[7] == "", results[7]
 
 
 if __name__ == "__main__":

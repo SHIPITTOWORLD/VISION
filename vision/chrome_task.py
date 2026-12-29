@@ -144,7 +144,15 @@ class ChromeTask(Windows):
                     self.prepared.update(k for k, c in fields if k in pending)
                     written = fill_contact(doc, url, fields, pending, self.stopped)
                     if written:
-                        self.notes.append("Filled: " + ", ".join(written))
+                        display = {
+                            "first": "first name",
+                            "last": "last name",
+                            "full": "full name",
+                            "linkedin": "LinkedIn",
+                        }
+                        self.notes.append(
+                            "Completed fields\n" + ", ".join(display.get(k, k) for k in written)
+                        )
                 if self.resume and buttons:
                     name, self.resume = self.resume, ""
                     ok = name in resumes() and attach_file(

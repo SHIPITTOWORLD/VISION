@@ -142,7 +142,10 @@ jobs:
             if ($LASTEXITCODE) { throw 'Speech loop after upgrade failed' }
             & "$app\runtime\python.exe" -I tests/integration/task_window.py
             if ($LASTEXITCODE) { throw 'Chrome workflow after upgrade failed' }
-            & "$app\runtime\python.exe" -I tests/integration/guided.py
+            $env:VISION_SCREENSHOTS="$env:RUNNER_TEMP\vm-screens"
+            & powershell.exe -NoProfile -NonInteractive -File tests/integration/job_speech.ps1
+            if ($LASTEXITCODE) { throw 'Could not synthesize the test command' }
+            & "$app\runtime\python.exe" -I tests/integration/guided.py --speech
             if ($LASTEXITCODE) { throw 'Local job application in Chrome failed' }
           } finally {
             $remove = Start-Process "$app\unins000.exe" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -PassThru -Wait

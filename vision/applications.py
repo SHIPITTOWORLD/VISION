@@ -166,8 +166,7 @@ async def drive_application(target, job, event, confirm):
             if kind == "submit":
                 await confirm(
                     job,
-                    "Review this application in Chrome. Submit it once to this posting?\n"
-                    + "\n".join(target.notes),
+                    "Send this application to the employer?\n\n" + "\n".join(target.notes),
                     None,
                     submit=True,
                 )
