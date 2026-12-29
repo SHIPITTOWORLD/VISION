@@ -94,8 +94,8 @@ async def exercise():
                         "Live VM screenshots, no repeated approvals, input and final frame passed.",
                         flush=True,
                     )
-                    await page.locator("#new").click()
-                    await page.locator("[data-mode=vm]").click()
+                    assert "VM closed" not in await page.locator(".vm-result").inner_text()
+                    await page.get_by_role("button", name="Return to live desktop").click()
                     await page.wait_for_function(
                         "last=>document.querySelector('#display').src===last",
                         arg="data:image/png;base64," + base64.b64encode(frames[-1]).decode(),

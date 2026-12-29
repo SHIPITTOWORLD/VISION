@@ -70,6 +70,7 @@ class Queue:
         self.assistant = None
         self.pictures = {}
         self.final_views = {}
+        self.live_views = {}
         self.vm = asyncio.Lock()
         self.live = LiveDesktop()
         self.slots = asyncio.Semaphore(4)
@@ -89,6 +90,8 @@ class Queue:
             job["original_link"] = self.links[job["id"]]
         if job["id"] in self.final_views:
             job["final_view"] = True
+            if self.live_views.get(job["id"]):
+                job["live"] = self.live_views[job["id"]]
         if job["id"] in self.mail:
             job["mail_count"] = len(self.mail[job["id"]])
         if job["id"] in self.private:
@@ -262,6 +265,7 @@ class Queue:
         if self.active:
             raise Problem("Stop active tasks before clearing history.")
         self.final_views.clear()
+        self.live_views.clear()
         self.links.clear()
         self.private.clear()
         self.mail.clear()
@@ -508,7 +512,11 @@ class Queue:
                     if req.mode == "vm":
                         self.final_views[job["id"]] = obs.image
                         if len(self.final_views) > 4:
-                            del self.final_views[next(iter(self.final_views))]
+                            old = next(iter(self.final_views))
+                            del self.final_views[old]
+                            self.live_views.pop(old, None)
+                        if req.session:
+                            self.live_views[job["id"]] = req.session
                     status = "succeeded"
                     return action
                 if job["steps"] >= MAX_ACTIONS:

@@ -789,15 +789,18 @@ function renderDetail(job) {
     detail.append(box);
   } else previousTicket = null;
   if (job.final_view) {
+    if (job.live && state.live?.session===job.live) {
+      detail.append(button("primary","Return to live desktop",()=>$("activeGuest").click()));
+    }
     const frame = el("figure", "vm-result");
     const img = el("img");
-    img.alt = "Final screen of the disposable NOCA desktop";
+    img.alt = "NOCA desktop at the end of this task";
     frame.append(
       img,
       el(
         "figcaption",
         "",
-        "Final screen · VM closed. This snapshot is kept in memory only.",
+        "Desktop at task completion · This snapshot stays in memory only.",
       ),
     );
     detail.append(frame);

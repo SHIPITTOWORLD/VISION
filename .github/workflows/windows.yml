@@ -121,6 +121,31 @@ jobs:
           if ($LASTEXITCODE) { throw 'Installed VM end-to-end test failed' }
           $remove = Start-Process "$app\unins000.exe" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -PassThru -Wait
           if ($remove.ExitCode) { throw 'Uninstall failed' }
+      - name: Verify an in-place upgrade from the previous Windows release
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app = "$env:RUNNER_TEMP\Upgrade VISION"
+          curl.exe -fLsS --retry 3 https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.5.0/VISION-Setup-x64.exe -o previous.exe
+          if ($LASTEXITCODE -or (Get-FileHash .\previous.exe -Algorithm SHA256).Hash -ne 'a2c19fb932214f5df79434d82320253288a283548a535c502ed12443dcb99108') { throw 'Unexpected previous installer' }
+          $argsList = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$app`""
+          $old = Start-Process .\previous.exe -ArgumentList $argsList -PassThru -Wait
+          if ($old.ExitCode) { throw 'Install of 0.5.0 failed' }
+          & "$app\runtime\python.exe" -I -c "from importlib.metadata import version; assert version('vision-computer') == '0.5.0'"
+          if ($LASTEXITCODE) { throw 'Expected version 0.5.0' }
+          $setup = Start-Process out\VISION-Setup-x64.exe -ArgumentList $argsList -PassThru -Wait
+          if ($setup.ExitCode) { throw 'Upgrade failed' }
+          try {
+            & "$app\runtime\python.exe" -I -c "from importlib.metadata import version; from importlib.resources import files; import vision.vm, vision.assistant, vision.chrome_task; assert version('vision-computer') == '0.6.0'; assert '0.6.0' in files('vision').joinpath('static/index.html').read_text(encoding='utf8')"
+            if ($LASTEXITCODE) { throw 'Upgraded package check failed' }
+            & "$app\runtime\python.exe" -I tests/integration/voice_loop.py
+            if ($LASTEXITCODE) { throw 'Speech loop after upgrade failed' }
+            & "$app\runtime\python.exe" -I tests/integration/task_window.py
+            if ($LASTEXITCODE) { throw 'Chrome workflow after upgrade failed' }
+          } finally {
+            $remove = Start-Process "$app\unins000.exe" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -PassThru -Wait
+            if ($remove.ExitCode) { throw 'Uninstall after upgrade failed' }
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
