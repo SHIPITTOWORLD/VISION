@@ -17,6 +17,15 @@ from .quick import JOBS, chrome, launch, profiles
 
 FIELDS = {
     "first name": "first",
+    "name": "full",
+    "full name": "full",
+    "current location": "location",
+    "current company": "company",
+    "portfolio": "portfolio",
+    "portfolio url": "portfolio",
+    "linkedin": "linkedin",
+    "linkedin url": "linkedin",
+    "linkedin profile url": "linkedin",
     "last name": "last",
     "email": "email",
     "email address": "email",
@@ -37,15 +46,24 @@ def matching_page(actual, wanted):
         a, b = urlsplit(actual), urlsplit(wanted)
         if a.scheme != "https" or a.netloc != b.netloc or b.scheme != "https":
             return False
+
+        def posting_query(url):
+            return {
+                key: value
+                for key, value in parse_qs(url.query, keep_blank_values=True).items()
+                if not key.lower().startswith("utm_")
+                and key.lower() not in {"gh_src", "lever-source"}
+            }
+
         if b.hostname in {"jobs.lever.co", "jobs.eu.lever.co", "jobs.ashbyhq.com"}:
             base = b.path.rstrip("/")
             return a.path.rstrip("/") in {
                 base,
                 base + "/apply",
                 base + "/application",
-            } and parse_qs(a.query) == parse_qs(b.query)
+            } and posting_query(a) == posting_query(b)
         if b.hostname in JOBS:
-            return a.path == b.path and parse_qs(a.query) == parse_qs(b.query)
+            return a.path == b.path and posting_query(a) == posting_query(b)
         if b.hostname == "mail.google.com":
             return a.path == b.path and a.fragment == b.fragment
         return b.hostname == "outlook.live.com" and a.path.startswith("/mail/0/inbox")

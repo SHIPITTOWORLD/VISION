@@ -43,6 +43,7 @@ def serve(server, sock, link):
             pystray.MenuItem(
                 "Listen for Hey Vision", command("toggle"), checked=lambda _: assistant.enabled
             ),
+            pystray.MenuItem("Job application", command("application")),
             pystray.MenuItem("Listen once", command("listen")),
             pystray.MenuItem("Stop all tasks", command("stop")),
             pystray.MenuItem("Open workspace", show),

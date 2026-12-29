@@ -28,6 +28,8 @@ class ChromeTask(Windows):
         super().__init__(action.url)
         self.action = action
         self.contact = req.contact.model_dump() if req.contact else {}
+        if req.contact and req.contact.first and req.contact.last:
+            self.contact["full"] = f"{req.contact.first} {req.contact.last}"
         self.resume = req.resume
         self.notes = []
         self.prepared = set()
@@ -166,8 +168,18 @@ class ChromeTask(Windows):
                         focused = labels[i]
                         self.focus = i
                         labels[i] += " [focused]"
-                    if kind == "Edit" and ctrl.GetValuePattern().Value:
-                        labels[i] += " [filled]"
+                    if kind in {"Edit", "CheckBox", "ComboBox", "RadioButton"}:
+                        if ctrl.IsRequiredForForm:
+                            labels[i] += " [required]"
+                        if (
+                            kind in {"Edit", "ComboBox"}
+                            and ctrl.GetValuePattern().Value
+                            or kind == "CheckBox"
+                            and ctrl.GetTogglePattern().ToggleState == 1
+                            or kind == "RadioButton"
+                            and ctrl.GetSelectionItemPattern().IsSelected
+                        ):
+                            labels[i] += " [filled]"
                 except Exception:
                     continue
             text = "\n".join([doc.Name, " · ".join(self.notes), *lines])

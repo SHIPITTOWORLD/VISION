@@ -13,6 +13,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from .actions import Handoff, command, describe
+from .applications import drive_application, posting
 from .approval import routine
 from .browser import Browser, NotDispatched, public_origin
 from .chrome import native_preview
@@ -37,6 +38,9 @@ class Contact(BaseModel):
     email: str = ""
     phone: str = ""
     linkedin: str = ""
+    location: str = ""
+    company: str = ""
+    portfolio: str = ""
 
 
 class Request(BaseModel):
@@ -122,7 +126,7 @@ class Queue:
         )
         self.db.commit()
 
-    def submit(self, req, *, source="Desktop", dialogue=None):
+    def submit(self, req, *, source="Desktop", dialogue=None, guided=False):
         if len(self.active) >= 12:
             raise Problem("The queue is full. Stop a task or wait for one to finish.")
         if source == "Android":
@@ -154,8 +158,19 @@ class Queue:
                     req = req.model_copy(update={"mode": "ask"})
             if direct is not None:
                 req = req.model_copy(update={"mode": "auto", "target": direct.url})
+        if guided and (
+            source != "Desktop"
+            or not direct
+            or direct.kind != "application"
+            or not direct.profile
+            or not posting(direct.url)
+        ):
+            raise Problem(
+                "Choose a Chrome profile and a complete Greenhouse, Lever or Ashby posting URL."
+            )
         if direct and (
-            direct.kind == "work"
+            guided
+            or direct.kind == "work"
             or (
                 direct.kind == "application"
                 and sys.platform == "win32"
@@ -194,8 +209,10 @@ class Queue:
             raise Problem("Choose the page, window or sandbox for this task.")
         if req.mode == "watch" and req.paid_limit:
             raise Problem("Page watches only run on providers marked unmetered.")
-        if (not direct or req.mode == "browser") and not any(
-            not r.metered or req.paid_limit for r in self.router.routes.values()
+        if (
+            not guided
+            and (not direct or req.mode == "browser")
+            and not any(not r.metered or req.paid_limit for r in self.router.routes.values())
         ):
             raise Problem("Add a provider or allow metered requests for this task.")
         if any(key in req.prompt or key in req.target for key in self.router.secrets()):
@@ -222,7 +239,7 @@ class Queue:
             if len(self.links) > 80:
                 self.links.pop(next(iter(self.links)))
         self.event(job, "queued", "Task queued")
-        task = asyncio.create_task(self._run(job, req, direct, dialogue))
+        task = asyncio.create_task(self._run(job, req, direct, dialogue, guided))
         self.active[uid] = task
         task.add_done_callback(lambda _: self._finished(job, req.speak))
         return uid
@@ -338,7 +355,7 @@ class Queue:
             return result
         return await asyncio.to_thread(launch, action)
 
-    async def _run(self, job, req, direct=None, dialogue=None):
+    async def _run(self, job, req, direct=None, dialogue=None, guided=False):
         budget = Budget(req.paid_limit)
 
         def event(*args):
@@ -354,7 +371,11 @@ class Queue:
             ):
                 if direct:
                     async with self.desktop:
-                        if req.mode == "browser":
+                        if guided:
+                            result = await drive_application(
+                                ChromeTask(direct, req), job, event, self._confirm
+                            )
+                        elif req.mode == "browser":
                             result = await self._operate(
                                 req, job, event, budget, ChromeTask(direct, req)
                             )
@@ -555,7 +576,7 @@ class Queue:
         finally:
             await target.close(status)
 
-    async def _confirm(self, job, label, image, handoff=False):
+    async def _confirm(self, job, label, image, handoff=False, *, submit=False):
         uid = job["id"]
         ticket = secrets.token_hex(16)
         decision = asyncio.get_running_loop().create_future()
@@ -566,6 +587,7 @@ class Queue:
             "description": label,
             "image": bool(image),
             "handoff": handoff,
+            "submit": submit,
         }
         self.pending[uid] = (ticket, decision, job["approval"])
         self.event(job, "approval", "Waiting for your approval")

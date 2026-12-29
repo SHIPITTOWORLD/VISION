@@ -383,6 +383,7 @@ async function initializeDesktop() {
       "Speak or type a command. VISION can answer out loud.";
   }
 }
+$("application").onclick=()=>api("application","POST").catch(e=>notice(e.message));
 $("soundSettings").onclick = async () => {
   $("audioPanel").showModal();
   const {devices} = await api("audio?devices=true");
@@ -391,12 +392,24 @@ $("soundSettings").onclick = async () => {
   for (const name of new Set([...devices,chosen])) if(name) $("inputDevice").add(new Option(name,name));
   $("inputDevice").value = chosen;
 };
+let testingMic=false;
+$("checkMic").onclick=async()=>{
+  try {
+    await api("audio/check?stop="+testingMic,"POST");
+  }catch(e){$("checkState").textContent=e.message;}
+};
+$("audioPanel").onclose=()=>{if(testingMic)api("audio/check?stop=true","POST").catch(()=>{});};
 $("closeSound").onclick=()=>$("audioPanel").close();
 $("testVoice").onclick=()=>api("audio/test","POST").catch(e=>notice(e.message));
 setInterval(async()=>{
   if(!$("audioPanel").open) return;
   try {
-    const {level,heard}=await api("audio");
+    const {level,heard,check}=await api("audio");
+    testingMic=["wake","reply","follow"].includes(check?.phase);
+    $("checkMic").textContent=testingMic?"Stop check":"Test Hey Vision";
+    $("testVoice").disabled=testingMic;
+    $("inputDevice").disabled=testingMic;
+    if(check?.message)$("checkState").textContent=check.message+(check.rate?" · "+check.rate+" Hz · "+check.blocks+" blocks · "+check.overflows+" overflows":"");
     $("level").value=level;
     $("heard").textContent=state.handsfree==="off"?"Turn on Hey Vision to test your microphone.":state.voice_error || (heard?"Last heard · "+heard:"Say “Hey Vision” and watch the meter.");
   }catch{}
@@ -966,6 +979,7 @@ function render() {
     [
       ["palette", "Ctrl + Alt + Space  ·  Command"],
       ["listen", "Ctrl + Alt + V  ·  Talk"],
+      ["application","Ctrl + Alt + J  ·  Apply"],
       ["stop", "Ctrl + Alt + X  ·  Stop"],
     ]
       .filter(([k]) => state.hotkeys.includes(k))

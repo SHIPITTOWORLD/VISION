@@ -39,7 +39,7 @@
         <div id="routes"></div>
       </section>
       <div class="version">
-        VISION &nbsp; / &nbsp; 0.6.0
+        VISION &nbsp; / &nbsp; 0.6.1
         <a
           href="https://github.com/SHIPITTOWORLD/VISION"
           target="_blank"
@@ -83,6 +83,7 @@
         <button type="button" id="handsfree" class="outline" aria-pressed="false"><span data-icon="mic"></span> Hey Vision</button>
         <div><strong id="voiceMode" aria-live="polite">Hands-free off</strong><small id="voiceHint">Turn on the microphone to listen for “Hey Vision” locally.</small></div>
         <button type="button" class="outline" id="soundSettings">Audio</button>
+        <button type="button" class="outline" id="application" title="Ctrl + Alt + J in Chrome">Job application</button>
         <label><input type="checkbox" id="offline" /> Local only</label>
       </section>
       <dialog id="audioPanel">
@@ -93,7 +94,11 @@
         <label><input id="continuous" type="checkbox"> Keep listening after “Hey Vision”</label>
         <p>Anyone nearby can give commands until you say “Go to sleep”. Voice recognition runs here. Commands may use your configured models.</p>
         <label><input id="showStatus" type="checkbox" checked> Show voice and task status over other apps</label>
-        <button type="button" id="testVoice">Test speaker</button>
+        <div class="flex audioActions">
+          <button type="button" class="primary" id="checkMic">Test Hey Vision</button>
+          <button type="button" class="outline" id="testVoice">Test speaker</button>
+        </div>
+        <p id="checkState" role="status"></p>
       </dialog>
       <section id="composer">
         <div class="hero">

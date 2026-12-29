@@ -115,6 +115,16 @@ async def run(folder):
                 "Confirmed a separate follow-up command, one local dispatch and second spoken response.",
                 flush=True,
             )
+            await until(lambda: not voice.speech and not app.active)
+            voice.microphone_test()
+            await asyncio.sleep(0.8)
+            stream.frames.put(audio("Hey Vision"))
+            await until(lambda: voice.check_state["phase"] == "follow")
+            await asyncio.sleep(0.8)
+            stream.frames.put(audio("open calculator"))
+            await until(lambda: voice.check_state["phase"] == "passed")
+            assert voice.check_state["blocks"] > 0 and launch.call_count == 1
+            print("Microphone check recognized both phrases without dispatch.", flush=True)
         finally:
             await voice.close()
             await app.shutdown()

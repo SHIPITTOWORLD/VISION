@@ -160,8 +160,26 @@ def create_app(token, home: Path, port, transport=None, vault=None, desktop=Fals
         return {
             "devices": enumerate_devices() if assistant and devices else [],
             "level": mic.level if mic else 0,
+            "check": assistant.check_state if assistant else None,
             "heard": mic.heard if mic else "",
         }
+
+    @app.post("/api/application")
+    async def application():
+        if not assistant:
+            raise Problem("Use the Windows tray app to apply in Chrome.")
+        assistant.trigger("application")
+        return {"ok": True}
+
+    @app.post("/api/audio/check")
+    async def microphone_test(stop: bool = False):
+        if not assistant:
+            raise Problem("Use the Windows tray app for this check.")
+        if stop:
+            assistant.cancel_test()
+        else:
+            assistant.microphone_test()
+        return {"ok": True}
 
     @app.post("/api/audio/test")
     async def test_audio():

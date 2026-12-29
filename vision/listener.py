@@ -9,7 +9,7 @@ from array import array
 from pathlib import Path
 
 MODEL = "vosk-model-small-en-us-0.15"
-WAKE = re.compile(r"^hey[ ,]+vision\b[ ,.!?]*", re.I)
+WAKE = re.compile(r"^(?:hey|hello|ok(?:ay)?)[ ,]+vision\b[ ,.!?]*", re.I)
 INTERRUPTS = {
     "stop",
     "stop reading",
@@ -50,6 +50,13 @@ def mail_grammar(names):
     phrases = [
         "[unk]",
         "hey vision",
+        "hello vision",
+        "okay vision",
+        "apply to this job",
+        "apply for this job",
+        "start job application",
+        "open calculator",
+        "test complete",
         "read all my unread emails in",
         "read my unread emails",
         "read my unread mail",
@@ -65,6 +72,31 @@ def mail_grammar(names):
         "using",
     ]
     return phrases + [f"{name} chrome" for name in names] + [f"in {name} chrome" for name in names]
+
+
+def job_command(text, candidate, names, mode):
+    """Require matching evidence before opening a local, editable application dialog."""
+    if mode == "ready" and not (
+        WAKE.match(candidate) and re.match(r"^(?:hey|he|a|hello|ok(?:ay)?) vision\b", text)
+    ):
+        return None
+    if re.search(r"\b(?:not|never|don't|cancel|stop|except)\b", text):
+        return None
+    phrase = WAKE.sub("", candidate)
+    if phrase == "start job application" and "application" in text:
+        return phrase
+    match = re.fullmatch(r"apply (?:to|for) this job(?: in (.+) chrome)?", phrase)
+    if not match or not re.search(
+        r"\bthis (?:job|jump|role|position)\b|\bapply (?:do|for|to) this\b", text
+    ):
+        return None
+    name = match[1]
+    if name:
+        if name not in names or not re.search(r"\b" + re.escape(name) + r"\b", text):
+            return None
+    elif not re.search(r"\b(?:job|jump)\s*$", text):
+        return None
+    return phrase
 
 
 def clarify_mail(command, candidate, names):
@@ -130,7 +162,20 @@ class Decoder:
             if mode == "speaking":
                 return command_for(text, mode)
             candidate = json.loads(self.keyword.FinalResult())["text"]
-            command = command_for(text, mode, candidate.startswith("hey vision"))
+            command = command_for(text, mode, bool(WAKE.match(candidate)))
+            phrase = WAKE.sub("", candidate)
+            if command in ("the open calculator", "open calculate") and phrase == "open calculator":
+                return "open calculator"
+            application = job_command(text, candidate, self.names, mode)
+            if application:
+                return application
+            if (
+                mode == "ready"
+                and not command
+                and text in {"hello", "okay", "ok"}
+                and candidate in {"hello vision", "okay vision"}
+            ):
+                return ""
             return clarify_mail(command, candidate, self.names)
         return None
 
@@ -159,6 +204,8 @@ class Microphone:
         self.mode = "ready"
         self.device = ""
         self.level = 0
+        self.blocks = self.overflows = 0
+        self.rate = 0
         self.heard = ""
         self.stopped = threading.Event()
 
@@ -185,13 +232,16 @@ class Microphone:
         with sd.RawInputStream(
             device=device, samplerate=rate, channels=1, dtype="int16", latency="high"
         ) as mic:
+            self.rate = rate
             notify("ready", None)
             previous = self.mode
             changed = time.monotonic()
             while not self.stopped.is_set():
                 data, overflow = mic.read(rate // 10)
                 mode = self.mode
-                if mode != previous or overflow:
+                self.blocks += 1
+                self.overflows += int(overflow)
+                if mode != previous:
                     changed = time.monotonic()
                     previous = mode
                 # Discard buffered audio across mic handoffs and at the end of playback.

@@ -1028,3 +1028,5 @@ summary {
 #guestText {min-width:100px; flex:1}
 #guestKey {width:auto}
 #display {width:100%;display:block;cursor:crosshair;margin:14px auto;border-radius:6px}
+.audioActions {gap:8px;flex-wrap:wrap;margin:18px 0 8px}
+#audioPanel #checkState {color:#78e3d7}

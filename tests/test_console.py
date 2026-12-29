@@ -196,6 +196,18 @@ async def test_desktop_voice_and_message_controls(tmp_path, monkeypatch):
                 async with page.expect_response("**/api/audio/test"):
                     await page.locator("#testVoice").click()
                 assistant.native.assert_awaited_with("say", "Vision online. You can hear me.")
+                await page.locator("#checkMic").click()
+                await expect(page.locator("#checkState")).to_contain_text("on its own")
+                voice = app.state.assistant
+                mic = voice.mic
+                mic.rate = 16000
+                mic.blocks += 10
+                voice.receive(mic, "ready", "")
+                await expect(page.locator("#checkState")).to_contain_text("Open Calculator")
+                voice.receive(mic, "active", "open calculator")
+                await expect(page.locator("#checkState")).to_contain_text("16000 Hz")
+                assert voice.check_state["phase"] == "passed"
+                assert not voice.queue.history()
                 if os.environ.get("VISION_SCREENSHOTS"):
                     await page.locator("#audioPanel").screenshot(
                         path=Path(os.environ["VISION_SCREENSHOTS"]) / "audio.png"

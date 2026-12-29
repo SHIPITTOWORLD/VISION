@@ -12,12 +12,16 @@ from collections import deque
 from ctypes import wintypes
 from pathlib import Path
 
+from .applications import JOB_FORM, foreground_job, posting
+from .chrome import resumes
 from .listener import FOLLOWUP, Microphone
 from .providers import Problem
+from .quick import URL, profiles, resolve_profile
 from .tasks import Request
 
 # Constant program. All task text travels as JSON through stdin, never as shell text.
-PROGRAM = r"""
+PROGRAM = (
+    r"""
 $ErrorActionPreference='Stop'
 [Console]::InputEncoding=[Text.UTF8Encoding]::new($false)
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
@@ -92,7 +96,10 @@ $alt.DialogResult='Retry'
 $form.Controls.Add($alt)
 $form.KeyPreview=$true
 $form.Add_KeyDown({if($_.KeyCode -eq 'Escape'){$form.Close()}})
-if($job.op -eq 'review'){
+"""
+    + JOB_FORM
+    + r"""
+if($job.op -in @('review','handoff','submit')){
   $form.ClientSize=[Drawing.Size]::new(560,350)
   $head.Text='VISION    /    REVIEW ACTION'
   $inputBox.Multiline=$true
@@ -107,22 +114,37 @@ if($job.op -eq 'review'){
   $ok.Text='Approve'
   $alt.Top=294
   $alt.Text='Stop task'
-  if($job.text.Contains("Complete this in Chrome, then continue.")){
+  if($job.op -eq 'submit'){
+    $form.Text='VISION - Review application'
+    $head.Text='VISION    /    FINAL REVIEW'
+    $ok.Text='Submit once'
+    $alt.Text='Leave open'
+    $note.Text='Check the answers and attachment in Chrome first.'
+  }
+  if($job.op -eq 'handoff'){
+    $form.Text='VISION - Your turn'
+    $form.TopMost=$false
     $head.Text="VISION    /    YOUR TURN"
     $note.Text="Return when you're ready to resume this task."
     $ok.Text="Continue"
+  }
+  if($job.op -in @('handoff','submit')){
+    $form.StartPosition='Manual'
+    $screen=[Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $form.Location=[Drawing.Point]::new(($screen.Right-$form.Width-12),($screen.Bottom-$form.Height-12))
   }
   $form.AcceptButton=$null
   $form.CancelButton=$alt
 }
 $form.Add_Shown({$form.Activate(); $inputBox.Focus() | Out-Null})
 $reply=$form.ShowDialog()
-if($job.op -eq 'review'){
+if($job.op -in @('review','handoff','submit')){
   if($reply -eq 'OK'){ [Console]::Write('yes') } else { [Console]::Write('no') }
 }elseif($reply -eq 'Retry'){ [Console]::Write('::listen') }
 elseif($reply -eq 'OK'){ [Console]::Write($inputBox.Text) }
 $form.Dispose()
 """
+)
 
 
 async def native(op, text=""):
@@ -140,9 +162,19 @@ async def native(op, text=""):
         creationflags=subprocess.CREATE_NO_WINDOW,
     )
     try:
-        async with asyncio.timeout(300 if op in {"palette", "review", "say"} else 45):
+        async with asyncio.timeout(
+            900
+            if op in {"application", "handoff"}
+            else 300
+            if op in {"palette", "review", "submit", "say"}
+            else 45
+        ):
             out, err = await proc.communicate(json.dumps(dict(op=op, text=text)).encode())
         if proc.returncode:
+            if op in {"application", "submit", "handoff", "review"}:
+                raise Problem(
+                    "I couldn't open the Windows dialog. Check that PowerShell and Windows Forms are available."
+                )
             if op == "test":
                 raise RuntimeError(err.decode(errors="replace")[:400])
             raise Problem(
@@ -172,10 +204,15 @@ class Assistant:
         self.error = ""
         self.speech = None
         self.interactive = None
+        self.application_panel = None
+        self.applicant = {}
         self.modal = asyncio.Lock()
         self.enabled = False
         self.ready = False
         self.device = ""
+        self.check = None
+        self.check_state = {"phase": "idle", "message": ""}
+        self.check_signal = None
         self.continuous = False
         self.show_status = True
         self.retry = asyncio.Event()
@@ -203,6 +240,9 @@ class Assistant:
         return task
 
     def trigger(self, mode):
+        if mode == "application":
+            self.open_application()
+            return
         if mode == "toggle":
             try:
                 self.configure(not self.enabled)
@@ -210,10 +250,13 @@ class Assistant:
                 self.error = str(exc)
             return
         if mode == "stop":
+            self.cancel_test()
             for uid in list(self.queue.active):
                 self.queue.stop(uid)
             self.silence()
             self.sleep()
+            if self.application_panel:
+                self.application_panel.cancel()
             if self.interactive:
                 self.interactive.cancel()
             return
@@ -252,6 +295,7 @@ class Assistant:
         self.retry.set()
         self.error = ""
         if not enabled:
+            self.cancel_test()
             if self.mic:
                 self.mic.stopped.set()
             self.ready = False
@@ -278,6 +322,7 @@ class Assistant:
                 if not mic.stopped.is_set():
                     self.error = "Microphone unavailable. Check Windows microphone access or select another input. Retrying in 5 seconds."
             finally:
+                self.cancel_test()
                 mic.stopped.set()
                 self.ready = False
                 self.mic = None
@@ -302,6 +347,84 @@ class Assistant:
     def extend(self):
         self.deadline = float("inf") if self.continuous else time.monotonic() + FOLLOWUP
 
+    def microphone_test(self):
+        if not self.enabled or not self.ready or not self.mic:
+            raise Problem("Turn on Hey Vision and wait for the microphone to be ready.")
+        if (
+            self.check
+            or self.listening
+            or self.speech
+            or self.queue.active
+            or (self.application_panel and not self.application_panel.done())
+        ):
+            raise Problem("Wait until VISION is idle to run the microphone test.")
+        self.sleep()
+        self.check_state = {"phase": "wake", "message": "Say “Hey Vision” on its own, then pause."}
+        self.check_signal = asyncio.Queue()
+        self.error = ""
+        self.check = self.spawn(self._test_microphone(self.mic))
+        self.check.add_done_callback(self._check_finished)
+
+    def _check_finished(self, task):
+        # Cancellation can happen before the coroutine gets a first turn.
+        if self.check is task:
+            self.check_signal = self.check = None
+            self.check_state = {"phase": "idle", "message": "Microphone test stopped."}
+
+    def cancel_test(self):
+        if self.check and not self.check.done():
+            self.check.cancel()
+
+    async def _test_microphone(self, mic):
+        start = mic.blocks
+        overflow = mic.overflows
+        wake = False
+        try:
+            async with asyncio.timeout(40):
+                while True:
+                    mode, text = await self.check_signal.get()
+                    if not wake and mode == "ready" and text == "":
+                        wake = True
+                        self.extend()
+                        self.check_state = {
+                            "phase": "reply",
+                            "message": "Wake phrase detected. Listen for my reply.",
+                        }
+                        self.say("I'm here. Say open calculator to finish the sound check.")
+                        await self.speech
+                        if self.error:
+                            raise Problem(
+                                "Wake phrase detected. Check your speaker and installed voice."
+                            )
+                        self.check_state = {
+                            "phase": "follow",
+                            "message": "Now say “Open Calculator”. This test won't launch it.",
+                        }
+                    elif wake and mode == "active" and text == "open calculator":
+                        self.check_state = {
+                            "phase": "passed",
+                            "message": "Wake and follow-up recognized. If you heard my reply, your speaker works too.",
+                        }
+                        return
+        except TimeoutError:
+            if mic.blocks == start:
+                issue = "No audio arrived. Choose a working microphone and check Windows privacy settings."
+            elif wake:
+                issue = "Wake detected, but I missed the follow-up. Wait for my reply to finish before speaking."
+            else:
+                issue = "I missed the wake phrase. Check the meter and try “Hello Vision” or “Okay Vision”."
+            self.check_state = {"phase": "failed", "message": issue}
+        except Problem as exc:
+            self.check_state = {"phase": "failed", "message": str(exc)}
+        except asyncio.CancelledError:
+            self.check_state = {"phase": "idle", "message": "Microphone test stopped."}
+        finally:
+            self.check_state.update(
+                rate=mic.rate, blocks=mic.blocks - start, overflows=mic.overflows - overflow
+            )
+            self.check_signal = self.check = None
+            self.sleep()
+
     def receive(self, mic, mode, text):
         if self.mic is not mic or not self.enabled or mic.stopped.is_set():
             return
@@ -311,6 +434,9 @@ class Assistant:
             self.sync()
             return
         if self.status != mode:
+            return
+        if self.check_signal is not None:
+            self.check_signal.put_nowait((mode, text))
             return
         if mode == "ready":
             self.sleep()
@@ -428,6 +554,9 @@ class Assistant:
                 self.queue.approve(*pending[0])
                 self.say("Continuing.")
                 return
+            if self.queue.pending:
+                self.say("Use the review window to choose the action.")
+                return
         if words in (
             "start virtual desktop",
             "start the virtual desktop",
@@ -469,6 +598,12 @@ class Assistant:
                 or "No tasks are running."
             )
             return
+        if re.match(
+            r"^(?:(?:please|can you|could you) )?(?:apply (?:to|for) (?:this|the) (?:job|role|position)|(?:start|open|begin) (?:a |the )?job application)\b",
+            words,
+        ):
+            self.open_application(prompt, voice)
+            return
         kind = "auto"
         if re.match(r"^(?:in (?:the )?(?:virtual desktop|virtual machine)|in noca)\b", words):
             kind = "vm"
@@ -492,6 +627,69 @@ class Assistant:
         if voice:
             self.questions[uid] = self.generation
         self.sync()
+
+    def open_application(self, prompt="", voice=False):
+        if not self.application_panel or self.application_panel.done():
+            self.application_panel = self.spawn(self.application(prompt, voice))
+
+    async def application(self, prompt, voice):
+        self.error = ""
+        try:
+            if self.queue.router.offline:
+                raise Problem("Turn off Local only to open an online job posting.")
+            known = profiles()
+            if not known:
+                raise Problem("Open a Chrome profile on this PC first.")
+            try:
+                selected = resolve_profile(prompt, self.profile, known)
+            except Problem:
+                selected = ""
+            link = URL.search(prompt)
+            url = link.group().rstrip(".,;)") if link else await asyncio.to_thread(foreground_job)
+            if voice:
+                self.say(
+                    "Review the Chrome profile and application details."
+                    if url
+                    else "Paste the complete posting link in the application window."
+                )
+            data = dict(
+                url=url,
+                profiles=known,
+                selected=selected,
+                resumes=resumes(),
+                contact=self.applicant,
+                remember=bool(self.applicant),
+            )
+            while True:
+                reply = await native("application", data)
+                if not reply:
+                    return
+                values = json.loads(reply)
+                req = Request(
+                    mode="browser",
+                    prompt="Apply to this job",
+                    target=values["target"],
+                    contact=values["contact"],
+                    profile=values["profile"],
+                    resume=values["resume"],
+                    approval="task",
+                    speak=self.speak or voice,
+                )
+                if req.profile not in known:
+                    raise Problem("Select an available Chrome profile.")
+                if posting(req.target):
+                    break
+                data.update(
+                    url=req.target,
+                    selected=req.profile,
+                    contact=values["contact"],
+                    remember=values["remember"],
+                    invalid=True,
+                )
+            self.queue.submit(req, guided=True)
+            self.applicant = req.contact.model_dump() if values["remember"] else {}
+        except (OSError, ValueError, Problem, KeyError, TimeoutError) as exc:
+            self.report(exc)
 
     async def announce_guest(self, boot):
         await asyncio.shield(boot)
@@ -528,8 +726,14 @@ class Assistant:
             self.report(exc)
 
     def review(self, job, ticket, label, decision):
-        if job["approval"].get("handoff") and self.enabled:
-            self.say(label + " Say Hey Vision, continue when ready.")
+        info = job["approval"]
+        op = "handoff" if info.get("handoff") else "submit" if info.get("submit") else "review"
+        if op == "handoff" and self.enabled:
+            self.say("Check the form in Chrome. Say Hey Vision, continue when ready.")
+        if op == "submit" and self.enabled:
+            self.say(
+                "Please review the application in Chrome. Choose Submit once when you're ready."
+            )
 
         async def run():
             async with self.modal:
@@ -537,7 +741,7 @@ class Assistant:
                     return
                 try:
                     reply = await native(
-                        "review",
+                        op,
                         f"{job['target']}\n{job['prompt'][:300]}\n\nProposed action\n{label}",
                     )
                     if decision.done():
@@ -546,7 +750,7 @@ class Assistant:
                         self.queue.approve(job["id"], ticket)
                     elif reply == "no":
                         self.queue.stop(job["id"])
-                except (Problem, OSError):
+                except (Problem, OSError, TimeoutError):
                     self.error = "Review the requested action in the VISION workspace."
 
         task = self.spawn(run())
@@ -554,7 +758,12 @@ class Assistant:
 
     async def hotkeys(self):
         user = ctypes.WinDLL("user32", use_last_error=True)
-        modes = {1: ("palette", 0x20), 2: ("listen", ord("V")), 3: ("stop", ord("X"))}
+        modes = {
+            1: ("palette", 0x20),
+            2: ("listen", ord("V")),
+            3: ("stop", ord("X")),
+            4: ("application", ord("J")),
+        }
         bound = []
         try:
             for i, (name, vk) in modes.items():
