@@ -25,6 +25,14 @@ The broader OpenUltron Python backend, NOCA research agents, evaluation harnesse
 
 [The Gmail reader](../vision/mail.py) checks the new Chrome window, foreground focus, executable and Gmail unread-search route before interacting. It opens a result, reads accessible conversation text, uses Back and follows Older across pages. A change of focus stops the scan. Message text is served in memory through the authenticated local task endpoint. Only progress counts and status go into the task record. Gmail can mark conversations read and hide or clip text.
 
+The Windows microphone check routes two utterances to a private queue. The recognizer must hear a wake phrase, finish the spoken prompt and recognize the follow-up. The check ends after 40 seconds or when the microphone is stopped. No application command is dispatched during this check.
+
+## Local job applications
+
+[The native application flow](../vision/applications.py) starts from a spoken command, a global shortcut, the workspace button or the tray. VISION reads the foreground Chrome URL and asks the user to choose the profile, posting, contact fields and optional attachment. The application request stays on the desktop. The phone API cannot start this flow. The Windows dialog passes data through standard input.
+
+The queue serializes Chrome actions with other desktop inputs. The workflow recognizes a limited set of controls on the selected posting, pauses for unresolved fields and offers one final review. The voice command “Continue” resumes a handoff only. After the user selects **Submit once**, VISION attempts one click and checks for new confirmation text on the site. A timeout or missing confirmation leaves the outcome unverified. This path makes no model requests.
+
 ## Execution loop
 
 1. [The server](../vision/server.py) accepts a local authenticated task. [The queue](../vision/tasks.py) keeps up to 12 active tasks, uses four general slots plus two for spoken questions and serializes Windows input. [Desktop shortcuts](../vision/quick.py) run recognized commands locally. [The Windows assistant](../vision/assistant.py) handles global shortcuts, speech and the native review window. [Chrome integration](../vision/chrome.py) uses Windows accessibility in a newly opened window. Phone tasks cannot invoke these shortcuts.

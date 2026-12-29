@@ -2,7 +2,7 @@
 
 ## Verify a download
 
-Get the [installer or APK and SHA256SUMS.txt](https://github.com/SHIPITTOWORLD/VISION/releases/tag/v0.6.0) from this project. Compare the hash of the file you downloaded to its entry in the checksum list. A match confirms the bytes agree with the published release. Checksums alone do not authenticate the publisher.
+Download the checksum list from the same release as your file. Use [Windows 0.6.1](https://github.com/SHIPITTOWORLD/VISION/releases/tag/v0.6.1) for the installer or [Android 0.6.0](https://github.com/SHIPITTOWORLD/VISION/releases/tag/v0.6.0) for the signed APK. A matching hash confirms the download agrees with the published file. Checksums alone do not authenticate the publisher.
 
 Windows PowerShell
 
@@ -11,10 +11,10 @@ Get-FileHash .\VISION-Setup-x64.exe -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
 
-Linux with both downloads in the same directory
+Linux with the package and its matching checksum list
 
 ```sh
-sha256sum -c SHA256SUMS.txt
+sha256sum --ignore-missing -c SHA256SUMS.txt
 ```
 
 The Windows installer has no Authenticode signature. The Android package is `com.shipittoworld.vision`. Its release certificate has this SHA-256 fingerprint.
@@ -61,6 +61,7 @@ On a disposable Windows Actions desktop, run [the command box test](../tests/int
 Run these additional integration checks in an isolated test environment.
 
 - On Windows with the installed runtime, run `tests/integration/voice_loop.py` for the synthetic microphone and spoken follow-up test. Run `tests/integration/task_window.py` to check Chrome profile selection, application steps, handoff and stopping before submission. The latter intercepts browser launch and supplies a synthetic application page.
+- The [guided application test](../tests/integration/guided.py) uses an isolated Windows runner, real Chrome accessibility and Windows Forms. It verifies that VISION reads the foreground URL, requests the expected profile directory, fills the fields and clicks the final button only after review. Playwright intercepts the pages and returns a local receipt. The test uses a synthetic profile mapping and never contacts an employer. The [extended Windows check](https://github.com/SHIPITTOWORLD/VISION/actions/runs/52572964060) selects a dummy PDF from Downloads, pauses for two missing answers and resumes on synthesized “Hey Vision, continue.” To reproduce it on a disposable Windows Actions runner, set `VISION_TEST_HANDOFF=1`, run `tests/integration/job_speech.ps1` in Windows PowerShell and run `tests/integration/guided.py --speech` with the installed Python runtime. Keep Downloads empty for this test.
 
 - With a local VM bundle and QEMU, run `VISION_VM_DIR="$PWD/vm" uv run --locked pytest -q -s tests/integration/phone_vm.py`. The test sends a request through the phone HTTP API, simulates a quota failure, verifies the phone has no approval endpoint and checks that one PC approval covers both guest inputs. It uses loopback and needs no Tailscale account.
 - On an unlocked Windows test desktop, run `& "$env:LOCALAPPDATA\Programs\VISION\runtime\python.exe" -I tests/integration/windows_pilot.py`. The test opens its own Windows Forms window, identifies its button using UI Automation, clicks it and reads back the new label. Leave the keyboard and mouse idle until the test finishes.

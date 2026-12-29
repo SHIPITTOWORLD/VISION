@@ -2,10 +2,12 @@
 
 Start with a local command so you can test the microphone and speaker without an API account.
 
-1. Turn on **Hey Vision** in the workspace. Wait for **Listening for “Hey Vision”**.
-2. Open **Audio** and say **“Hey Vision”**. Check that the level moves. VISION should answer **“I'm here. What can I do?”**
-3. Wait until the answer ends and the status changes to **Listening**. Say **“Open Calculator.”** No second wake phrase is needed.
-4. Try **“What are you doing?”** while a task runs. Say **“Hey Vision, pause”** during a spoken answer if you want to ask something else.
+1. Turn on **Hey Vision** in the workspace and wait for **Listening for “Hey Vision”**.
+2. Open **Audio**, select your microphone and choose **Test Hey Vision**. Say **“Hey Vision”** by itself. If needed, try **“Hello Vision”** or **“Okay Vision.”**
+3. Wait for VISION to finish speaking, then say **“Open Calculator.”** A passing check means both turns were recognized. Confirm you heard the reply. During this check VISION does not launch apps or send voice commands to a model.
+4. After the check, try **“Hey Vision, open Calculator”** to run a real local command. Ask **“What are you doing?”** while another task runs.
+
+The check lasts up to 40 seconds. The result includes the sample rate, audio blocks received and overflows. Zero blocks means the listener received no audio. Repeated overflows mean the device dropped samples. Try another input or close applications competing for the microphone.
 
 ![Voice and audio panel showing a selected microphone, input meter and follow-up options](assets/audio.png)
 
@@ -20,7 +22,7 @@ Start with a local command so you can test the microphone and speaker without an
 | **Listening** appears, then disappears | The normal follow-up window lasts 45 seconds. **Keep listening after “Hey Vision”** extends this until you end the conversation. |
 | Calculator opens, but a question fails | Check your provider credentials, quota and task settings. For a local model, start Ollama and use the installed model name. Voice tasks have no paid request allowance by default. |
 
-The built-in recognizer can miss a wake phrase or mishear a profile name. A synthetic speech test is useful for checking the application but cannot predict results for your voice, accent, microphone or room. In a separate smoke test, three of four Flite voices triggered the standalone wake phrase. The remaining voice was transcribed as “it addition”. In the workspace you can also use **Ctrl + Alt + V** for a single Windows dictation command, or **Ctrl + Alt + Space** for typed input.
+In a four-voice test using Flite speech, three voices triggered “Hey Vision” and all four triggered “Hello Vision.” Results vary with your voice, accent, microphone and room. Use **Ctrl + Alt + V** for Windows dictation, **Ctrl + Alt + Space** for typing or **Ctrl + Alt + J** to start a job application from Chrome.
 
 ## Privacy and stopping
 

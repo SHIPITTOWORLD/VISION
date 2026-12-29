@@ -4,9 +4,9 @@
 
 # VISION
 
-**“Hey Vision, read all my unread emails in August Chrome.”**
+**“Hey Vision, apply to this job in August Chrome.”**
 
-[**Download for Windows x64**](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.6.0/VISION-Setup-x64.exe) &nbsp; · &nbsp; [**Download for Android**](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.6.0/VISION-0.6.0-x64-arm64.apk) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/SHIPITTOWORLD/VISION/releases/tag/v0.6.0)
+[**Download for Windows x64**](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.6.1/VISION-Setup-x64.exe) &nbsp; · &nbsp; [**Download for Android**](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.6.0/VISION-0.6.0-x64-arm64.apk) &nbsp; · &nbsp; [Windows release notes and checksum](https://github.com/SHIPITTOWORLD/VISION/releases/tag/v0.6.1)
 
 VISION is an open-source assistant for Windows with an Android companion. Ask it to read your Gmail, work through an application in a Chrome profile or finish a note inside a Linux desktop. Say “Hey Vision, what are you doing?” to check progress without switching windows.
 
@@ -18,12 +18,12 @@ VISION is an open-source assistant for Windows with an Android companion. Ask it
 
 ### Windows
 
-1. Run [VISION-Setup-x64.exe](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.6.0/VISION-Setup-x64.exe). It installs for your Windows user, adds Start menu and desktop shortcuts, and opens the local workspace. Python is included. This release is unsigned on Windows, so SmartScreen may warn you. [Verify the SHA-256 checksum](docs/builds.md#verify-a-download) first.
+1. Run [VISION-Setup-x64.exe](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.6.1/VISION-Setup-x64.exe). It installs for your Windows user, adds Start menu and desktop shortcuts, and opens the local workspace. Python is included. This release is unsigned on Windows, so SmartScreen may warn you. [Verify the SHA-256 checksum](docs/builds.md#verify-a-download) first.
 2. Choose **Use local commands** to try speech, launch apps and open your mail. For conversations and model-driven tasks, add a provider key or the name of an installed Ollama model. Add backups under **API keys**. Mark billed accounts **Metered**.
 3. Turn on **Hey Vision** once. Allow desktop microphone access in Windows. Wait for **Listening for “Hey Vision”**, then say “Hey Vision, open Calculator.” Leave VISION running in the tray.
 4. In **Auto**, choose a default Chrome profile and mail service. For Gmail, sign in to the intended account in that profile. If you use several Google accounts, the reader opens the first one in that profile.
 
-To upgrade from 0.5.0, quit VISION from the system tray and run the new installer in the same location.
+To upgrade from 0.6.0, quit VISION from the system tray and run the new installer in the same location.
 
 ### Talk while VISION works
 
@@ -31,7 +31,7 @@ Say **“Hey Vision”** on its own. VISION answers “I'm here. What can I do?�
 
 By default you have 45 seconds to follow up. Turn on **Audio → Keep listening after “Hey Vision”** for a longer conversation. Anyone nearby can give commands until you say **“Go to sleep.”** During speech, say **“Hey Vision, pause”** before asking a new question.
 
-If VISION stays silent, open **Audio**. Pick the recording device, check the level meter and last recognized phrase, then click **Test speaker**. Check Windows microphone access for desktop apps if the meter stays flat. [Troubleshoot voice recognition](docs/voice.md)
+To check your microphone, choose **Audio → Test Hey Vision**. Say **“Hey Vision”**, wait for the reply, then say **“Open Calculator.”** The check recognizes both turns without launching an app. Try **“Hello Vision”** or **“Okay Vision”** if your microphone misses the first phrase. [Troubleshoot voice recognition](docs/voice.md)
 
 English wake detection and transcription run locally. VISION keeps the last ten spoken question-and-answer pairs for context. Your configured models may receive spoken commands.
 
@@ -57,17 +57,34 @@ English wake detection and transcription run locally. VISION keeps the last ten 
 | --- | --- |
 | **Ctrl + Alt + Space** | Open the command box over the current app. Try “Open Downloads” or “Open Calculator.” |
 | **Ctrl + Alt + V** | Listen for one command using Windows speech recognition. This needs a microphone and an installed speech language. |
+| **Ctrl + Alt + J** | Start a job application from the posting in the foreground Chrome tab. |
 | **Ctrl + Alt + X** | Stop active tasks and speech. An input already sent may finish. |
 
 Choose **Windows** and leave the target set to **Desktop** to work across open apps. For one app, enter a unique part of its title. To let an image model see and click inside a specific window, use a target such as `Screen: Calculator`. Review each visual click. Keep private information out of the selected window.
 
 ### Apply for a job in Chrome
 
-1. In **Auto**, choose your Chrome profile and paste the full posting URL. For an embedded Greenhouse application, keep both `for` and `token` in the URL.
-2. Try **“Apply for this role using the information I provide. Stop at the final review.”** On Greenhouse, Lever and Ashby, expand **Prepare a job application** to add contact details. You can also select a PDF or DOCX with “resume”, “résumé” or “CV” in its filename from Downloads.
-3. With an eligible model connected, VISION opens a new Chrome window and uses its accessible text and controls to work through the page. If a question needs your input, answer in Chrome and choose **Continue** or say **“Hey Vision, continue.”** Check the answers and attachment before approving submission.
+Open a Greenhouse, Lever or Ashby posting in Chrome. Say **“Hey Vision, apply to this job in August Chrome”** or press **Ctrl + Alt + J**. Replace August with your profile’s name.
 
-The site may receive an attachment as soon as the picker closes. Your model can receive page content and proposed inputs. VISION does not retrieve passwords from extensions. Sign in yourself. Some embedded forms, new domains, CAPTCHAs and custom upload controls need manual work. Without an eligible model, supported job links offer local contact prefill only.
+1. **Check the posting and profile.** If VISION cannot see the URL, paste the full link into the Windows dialog. A Greenhouse embed needs both the company (`for`) and job ID (`token`).
+2. **Choose what to share.** Enter your details and optionally select a PDF or DOCX from Downloads with “resume”, “résumé” or “CV” in its name. The site can receive data as soon as VISION fills a field or chooses a file. You can keep contact details in memory until you quit VISION.
+3. **Start application** opens a new window in that profile. VISION fills recognized empty fields and advances through supported steps. Answer any remaining questions in Chrome, then say **“Hey Vision, continue.”** Routine steps run together without switching back to the workspace.
+4. **Check the answers and résumé in Chrome.** Choose **Submit once** in the Windows review or **Leave open** to finish yourself. VISION looks for a new confirmation on the site. If it cannot confirm submission, check the page and your email before retrying.
+
+This Windows workflow runs without a model key. It needs internet access and a signed-in profile if the site requires one. VISION leaves sign-in, CAPTCHAs, unusual controls and personal judgments to you. For a model-assisted workflow, paste the link in **Auto** and expand **Prepare a job application**. That workflow can share page content with your configured model.
+
+<details>
+<summary>See the application, handoff and review windows</summary>
+
+The Windows test used a sample profile, a local form and fictional contact details.
+
+![Choose the Chrome profile, résumé and contact details](docs/assets/application.png)
+
+![Complete missing information together in Chrome and resume by voice](docs/assets/handoff.png)
+
+![Review the destination and completed fields before the single submission](docs/assets/final-review.png)
+
+</details>
 
 ### Choose when VISION asks
 
