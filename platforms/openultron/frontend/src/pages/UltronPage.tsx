@@ -1398,7 +1398,18 @@ export function UltronPage() {
         if (!awake) orbBeat('wakeAt');
         awakeRef.current = Date.now() + FOLLOW_UP_MS;
         setAwakeUntil(awakeRef.current);
-        if (!command) return resume();
+        if (!command) {
+          const turn = runIdRef.current;
+          const answer = "I'm listening.";
+          go('speaking');
+          spokenRef.current = answer;
+          say({ role: 'ultron', text: answer });
+          await playBrowser(answer, turn);
+          if (turn !== runIdRef.current || (onPhone() && !phoneEarsRef.current)) return;
+          awakeRef.current = Date.now() + FOLLOW_UP_MS;
+          setAwakeUntil(awakeRef.current);
+          return resume();
+        }
         said = command;
       }
       if (/^go to sleep[.!?]*$/i.test(said)) {
@@ -1424,7 +1435,7 @@ export function UltronPage() {
       if (said.length < 2 || /^(thank you\.?|you\.?|bye\.?|\.+)$/i.test(said)) return ignore('sounded like noise');
       await respond(said, true);
     },
-    [interrupt, orbBeat, respond, resume],
+    [go, interrupt, orbBeat, playBrowser, respond, resume, say],
   );
   heardRef.current = (said) => void handleHeard(said);
   bargeRef.current = () => {

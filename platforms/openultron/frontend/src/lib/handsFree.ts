@@ -38,7 +38,8 @@ export function transcriptStandbyHint(autoListen: boolean, wakeWord: boolean): s
 
 /** null means ignore quietly. An empty string means wake without a question. */
 export function wakeCommand(speech: string, awake: boolean): string | null {
-  const prefix = /^(?:hey[, ]+|ok(?:ay)?[, ]+)?vision\b[,.!? ]*/i;
+  const prefix = /^(?:(?:hey|ok(?:ay)?)[,.!\s]+)?vision\b[,.!? ]*/i;
   if (!prefix.test(speech)) return awake ? speech : null;
-  return speech.replace(prefix, '').trim();
+  const rest = speech.replace(prefix, '').trim();
+  return /^online[.!?]*$/i.test(rest) ? '' : rest;
 }

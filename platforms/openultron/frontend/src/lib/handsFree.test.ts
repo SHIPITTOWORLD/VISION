@@ -59,6 +59,8 @@ describe('transcriptStandbyHint', () => {
 describe('voice sessions', () => {
   it('requires a leading wake phrase before a session', () => {
     expect(wakeCommand('a vision of the future', false)).toBeNull();
+    expect(wakeCommand('Hey. Vision?', false)).toBe('');
+    expect(wakeCommand('Vision, online.', false)).toBe('');
     expect(wakeCommand('Hey, Vision!', false)).toBe('');
     expect(wakeCommand('Hey Vision, read my mail', false)).toBe('read my mail');
     expect(wakeCommand('what is computer vision?', true)).toBe('what is computer vision?');

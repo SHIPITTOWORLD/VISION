@@ -5,6 +5,9 @@
 export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
+  { version: '0.6.0', items: [
+    ['Spoken wake response', 'Say “Hey Vision” or “Vision, online” on the main screen. Listen for “I’m listening” and speak within 30 seconds. You can also say the wake phrase and command together.']
+  ] },
   { version: '0.5.0', items: [
     ['Hey Vision', 'Turn on Hands-free in Voice and language. Return to the main screen and say “Hey Vision” followed by your question. Your phone uses its Android speech service.'],
     ['Follow-up questions', 'Speak again within 30 seconds of a reply. Say “go to sleep” to require the wake phrase again. Tap the orb to mute.']
