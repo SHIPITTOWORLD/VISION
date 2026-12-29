@@ -2,12 +2,14 @@
 
 ## Included with VISION for Windows
 
-1. Install the [Windows x64 release](https://github.com/SHIPITTOWORLD/VISION/releases/latest) and save a key for an image-capable model. The default DeepSeek text model cannot read screenshots. If you use a billed account, mark it metered and choose a request allowance.
-2. Choose **NOCA VM**, enter a task and click **Run task**. Try “Type VISION works into the open editor.” No VM name, host password, extra download, Docker, WSL or BIOS change is needed.
-3. Allow several minutes for a cold start. **Approve task** allows up to 24 actions in this disposable guest. Choose **Review each step** to inspect screenshots and authorize individual inputs.
-4. Read the report and check the last image. Copy any text you want to keep before clearing history or closing VISION. The guest is destroyed when the task ends. Up to four final screenshots are held in memory.
+1. Install the [Windows x64 release](https://github.com/SHIPITTOWORLD/VISION/releases/latest). Open **NOCA VM**. No VM name, host password, Docker, WSL or BIOS change is needed.
+2. Choose **Start live desktop**. Allow a few minutes for startup. Click the editor, enter a line in the guest text box and choose **Type**. The **Press** menu sends individual keys. **Refresh** captures a new screenshot. Manual controls work without a provider.
+3. To share the session with VISION, add an image-capable provider. The default DeepSeek model is text only. Mark any billed account metered and choose an allowance before starting a task. Enter “Add charger and headphones to the packing list in the open editor.” Click **Run task**.
+4. Choose **Live VM** to return to the same desktop. During a task, VISION owns guest input. You can review the latest frame or stop the task. The session lives in RAM. Closing the desktop, quitting VISION or losing the emulator discards the files.
 
-The installer includes QEMU, a Debian kernel and a compressed desktop image. The VM needs 2 GB of RAM plus emulator overhead. Close unused apps if memory is tight. The guest has no network adapter, shared host folders or persistent disk. VISION on the host contacts your providers and sends screenshots. Each task gets its own text editor, calculator, file manager and terminal. Use **Browser** to visit a public website or **Windows** to work in a local app.
+For a disposable guest, choose **Run task** without starting a live desktop first. The guest closes at task end. Up to four final screenshots stay in memory. **Approve task** permits up to 72 inputs inside the guest. **Review each step** asks first. Phone submissions always use a separate temporary guest.
+
+The installer includes QEMU, a Debian kernel and a compressed desktop image. The VM needs 2 GB of RAM plus emulator overhead. Close unused apps if memory is tight. The guest has no network adapter, shared host folders or persistent disk. VISION on the host contacts your providers and sends screenshots. Each guest includes a text editor, calculator, file manager and terminal. Use **Browser** to visit a public website or **Windows** to work in a local app.
 
 On a [paired Android device](android.md), choose **Settings → Your PC → Virtual desktop**. The computer must be awake and running VISION. Phone submissions use unmetered routes only and start in step review. On the PC, choose **Approve task** to authorize the remaining steps in that guest.
 

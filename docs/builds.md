@@ -2,7 +2,7 @@
 
 ## Verify a download
 
-Get the [installer or APK and SHA256SUMS.txt](https://github.com/SHIPITTOWORLD/VISION/releases/tag/v0.5.0) from this project. Compare the hash of the file you downloaded to its entry in the checksum list. A match confirms the bytes agree with the published release. Checksums alone do not authenticate the publisher.
+Get the [installer or APK and SHA256SUMS.txt](https://github.com/SHIPITTOWORLD/VISION/releases/tag/v0.6.0) from this project. Compare the hash of the file you downloaded to its entry in the checksum list. A match confirms the bytes agree with the published release. Checksums alone do not authenticate the publisher.
 
 Windows PowerShell
 
@@ -23,7 +23,7 @@ The Windows installer has no Authenticode signature. The Android package is `com
 C8:99:93:93:91:93:FD:34:1E:B8:02:D1:65:3B:DF:54:A5:52:35:74:0D:9D:BC:19:E5:75:29:5D:28:5B:D9:11
 ```
 
-Use `apksigner verify --verbose --print-certs VISION-0.5.0-x64-arm64.apk` with Android SDK Build Tools. Android updates need a compatible signing key. Keep signing material in private offline storage, outside the repository.
+Use `apksigner verify --verbose --print-certs VISION-0.6.0-x64-arm64.apk` with Android SDK Build Tools. Android updates need a compatible signing key. Keep signing material in private offline storage, outside the repository.
 
 ## Test the desktop
 
@@ -54,11 +54,13 @@ The [Windows workflow](../.github/workflows/windows.yml) builds the guest on Lin
 
 The build downloads [Vosk small English 0.15](https://alphacephei.com/vosk/models) at packaging time. [The packaging script](../installer/windows/speech.ps1) validates the pinned SHA-256 before extraction. No speech model download is needed on first launch.
 
-The workflow installs to a path containing spaces, checks UI Automation and the authenticated API, starts the tray process, verifies that a second launch exits and clicks a Windows Forms button with Pilot. It tests Windows speech output, offline wake recognition with synthesized audio and global hotkeys. Chrome runs intercepted synthetic pages for 13 unread conversations across two pages, contact fields and a dummy résumé. It drives the installed console through setup, VM boot, a click, text entry and screenshot retrieval under one task approval, then uninstalls. The Windows runner uses simulated provider replies, a real VM and the NOCA controller. Microphone input and personal accounts are outside this test.
+The workflow installs to a path containing spaces, checks UI Automation and the authenticated API, starts the tray process, verifies that a second launch exits and clicks a Windows Forms button using both accessibility controls and window-relative screenshot coordinates. It tests Windows speech output, offline wake recognition with synthesized audio and global hotkeys. Chrome runs intercepted synthetic pages for 13 unread conversations across two pages, a multi-step job application, contact fields and a dummy résumé. It drives the installed console through setup, live VM boot, manual input, an AI task with scripted replies, screenshot retrieval, return to the same desktop and explicit shutdown, then uninstalls. The Windows runner uses simulated provider replies, a real VM and the NOCA controller. Microphone input and personal accounts are outside this test.
 
 On a disposable Windows Actions desktop, run [the command box test](../tests/integration/shortcut.py) with the installed Python runtime. It sends the global keyboard shortcut, enters “Open my emails” in the native window and intercepts the browser handoff to verify the Gmail destination. It checks that no approval or provider request occurs.
 
 Run these additional integration checks in an isolated test environment.
+
+- On Windows with the installed runtime, run `tests/integration/voice_loop.py` for the synthetic microphone and spoken follow-up test. Run `tests/integration/task_window.py` to check Chrome profile selection, application steps, handoff and stopping before submission. The latter intercepts browser launch and supplies a synthetic application page.
 
 - With a local VM bundle and QEMU, run `VISION_VM_DIR="$PWD/vm" uv run --locked pytest -q -s tests/integration/phone_vm.py`. The test sends a request through the phone HTTP API, simulates a quota failure, verifies the phone has no approval endpoint and checks that one PC approval covers both guest inputs. It uses loopback and needs no Tailscale account.
 - On an unlocked Windows test desktop, run `& "$env:LOCALAPPDATA\Programs\VISION\runtime\python.exe" -I tests/integration/windows_pilot.py`. The test opens its own Windows Forms window, identifies its button using UI Automation, clicks it and reads back the new label. Leave the keyboard and mouse idle until the test finishes.
@@ -87,11 +89,11 @@ CI produces an **unsigned** APK artifact. For distribution, use a private signin
 
 ```sh
 zipalign -P 16 -f 4 VISION-unsigned.apk aligned.apk
-apksigner sign --ks "$KEYSTORE" --ks-key-alias vision --out VISION-0.5.0-x64-arm64.apk aligned.apk
-apksigner verify --verbose --print-certs VISION-0.5.0-x64-arm64.apk
-zipalign -c -P 16 4 VISION-0.5.0-x64-arm64.apk
+apksigner sign --ks "$KEYSTORE" --ks-key-alias vision --out VISION-0.6.0-x64-arm64.apk aligned.apk
+apksigner verify --verbose --print-certs VISION-0.6.0-x64-arm64.apk
+zipalign -c -P 16 4 VISION-0.6.0-x64-arm64.apk
 ```
 
-Use a separate application ID and signing key for an independently distributed fork. Publish the signed APK with a name ending in `-arm64.apk` and a stable version tag such as `v0.5.0`. The phone updater checks the release asset digest and Android enforces signature continuity.
+Use a separate application ID and signing key for an independently distributed fork. Publish the signed APK with a name ending in `-arm64.apk` and a stable version tag such as `v0.6.0`. The phone updater checks the release asset digest and Android enforces signature continuity.
 
 The release APK contains ARM64 and x86-64 native libraries. Its filename ends in `-arm64.apk` for the 0.2.0 updater. The [Android release test](../.github/workflows/android-e2e.yml) runs the signed package on Android 15. It checks provider entry with a dummy key, paid opt-out, a cold restart, the hands-free settings page, the native battery command and an upgrade from the previous signed APK.

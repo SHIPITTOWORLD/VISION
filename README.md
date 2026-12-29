@@ -6,9 +6,9 @@
 
 **“Hey Vision, read all my unread emails in August Chrome.”**
 
-[**Download for Windows x64**](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.5.0/VISION-Setup-x64.exe) &nbsp; · &nbsp; [**Download for Android**](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.5.0/VISION-0.5.0-x64-arm64.apk) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/SHIPITTOWORLD/VISION/releases/tag/v0.5.0)
+[**Download for Windows x64**](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.6.0/VISION-Setup-x64.exe) &nbsp; · &nbsp; [**Download for Android**](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.6.0/VISION-0.6.0-x64-arm64.apk) &nbsp; · &nbsp; [Release notes and checksums](https://github.com/SHIPITTOWORLD/VISION/releases/tag/v0.6.0)
 
-VISION is an open-source Windows assistant with an Android companion and a disposable Linux desktop. Speak from the app you’re using. Ask a follow-up while a task runs. Open your inbox in a named Chrome profile, check a download or send work to a clean virtual desktop.
+VISION is an open-source assistant for Windows with an Android companion. Ask it to read your Gmail, work through an application in a Chrome profile or finish a note inside a Linux desktop. Say “Hey Vision, what are you doing?” to check progress without switching windows.
 
 [Install](#get-started) · [Connect providers](#choose-providers) · [Pair a phone](docs/android.md) · [Try the virtual desktop](docs/virtual-desktop.md) · [Contribute](CONTRIBUTING.md)
 
@@ -18,21 +18,28 @@ VISION is an open-source Windows assistant with an Android companion and a dispo
 
 ### Windows
 
-1. Run [VISION-Setup-x64.exe](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.5.0/VISION-Setup-x64.exe). It installs for your Windows user, adds Start menu and desktop shortcuts, and opens the local workspace. Python is included. This release is unsigned on Windows, so SmartScreen may warn you. [Verify the SHA-256 checksum](docs/builds.md#verify-a-download) first.
+1. Run [VISION-Setup-x64.exe](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.6.0/VISION-Setup-x64.exe). It installs for your Windows user, adds Start menu and desktop shortcuts, and opens the local workspace. Python is included. This release is unsigned on Windows, so SmartScreen may warn you. [Verify the SHA-256 checksum](docs/builds.md#verify-a-download) first.
 2. Choose **Use local commands** to try speech, launch apps and open your mail. For conversations and model-driven tasks, add a provider key or the name of an installed Ollama model. Add backups under **API keys**. Mark billed accounts **Metered**.
 3. Turn on **Hey Vision** once. Allow desktop microphone access in Windows. Wait for **Listening for “Hey Vision”**, then say “Hey Vision, open Calculator.” Leave VISION running in the tray.
 4. In **Auto**, choose a default Chrome profile and mail service. For Gmail, sign in to the intended account in that profile. If you use several Google accounts, the reader opens the first one in that profile.
 
-To upgrade from 0.4.0, quit VISION from the system tray and run the new installer in the same location.
+To upgrade from 0.5.0, quit VISION from the system tray and run the new installer in the same location.
 
 ### Talk while VISION works
 
-The English wake phrase and speech recognition run locally on Windows. Say “Hey Vision” with a command, or wait for the chime and speak. Follow up within 45 seconds of a reply. VISION can answer questions while other tasks wait for a model. It uses the last ten spoken question-and-answer pairs for context. Spoken tasks can reach the models you configure.
+Say **“Hey Vision”** on its own. VISION answers “I'm here. What can I do?” You can also say the wake phrase and command together. A small status strip shows when it’s listening, speaking, working or waiting for you. It leaves your current app in focus.
+
+By default you have 45 seconds to follow up. Turn on **Audio → Keep listening after “Hey Vision”** for a longer conversation. Anyone nearby can give commands until you say **“Go to sleep.”** During speech, say **“Hey Vision, pause”** before asking a new question.
+
+If VISION stays silent, open **Audio**. Pick the recording device, check the level meter and last recognized phrase, then click **Test speaker**. Check Windows microphone access for desktop apps if the meter stays flat. [Troubleshoot voice recognition](docs/voice.md)
+
+English wake detection and transcription run locally. VISION keeps the last ten spoken question-and-answer pairs for context. Your configured models may receive spoken commands.
 
 | Say | What happens |
 | --- | --- |
 | “Hey Vision, what are you doing?” | Hear the status of active tasks. |
 | “Hey Vision, read all my unread emails in August Chrome.” | Open the unread search and read Gmail conversations across result pages. |
+| “Hey Vision, start the virtual desktop.” | Start an offline NOCA session. Follow up with “In the virtual desktop, type a shopping list in the editor.” |
 | “Hey Vision, pause.” | Pause playback. Ask a question, then say “Resume.” |
 | “Hey Vision, next email.” | Skip the rest of the current message during playback. |
 | “Hey Vision, stop reading.” | Stop the Gmail reader and speech. |
@@ -44,7 +51,7 @@ The English wake phrase and speech recognition run locally on Windows. Say “He
 
 **Working offline.** App and folder shortcuts, media controls, the clock and wake recognition work without an internet connection. To talk to a model offline, install [Ollama](https://ollama.com/), download a model in advance and enter its exact name under **API keys → Use an installed Ollama model**. Turn on **Local only**. VISION blocks cloud inference, web tasks, online mail and external VMs in that mode. It does not change network access for other Windows apps.
 
-### Control your PC### Control your PC
+### Control your PC
 
 | Shortcut | What happens |
 | --- | --- |
@@ -52,23 +59,37 @@ The English wake phrase and speech recognition run locally on Windows. Say “He
 | **Ctrl + Alt + V** | Listen for one command using Windows speech recognition. This needs a microphone and an installed speech language. |
 | **Ctrl + Alt + X** | Stop active tasks and speech. An input already sent may finish. |
 
-**Job applications.** In **Auto**, type “Help me apply” and paste the full Greenhouse job link. For an embedded form, keep both `for` and `token` in the URL. Expand **Prepare a Greenhouse application**, fill in the contact details you want to share and optionally choose a PDF or DOCX named with “resume”, “résumé” or “CV” in Downloads. Run the task. VISION opens Chrome, fills recognized empty fields and tries to attach the selected file. The site may receive it immediately. If the upload control is unclear, VISION highlights the file for drag and drop. Check the answers, complete any custom questions and submit the application yourself.
+Choose **Windows** and leave the target set to **Desktop** to work across open apps. For one app, enter a unique part of its title. To let an image model see and click inside a specific window, use a target such as `Screen: Calculator`. Review each visual click. Keep private information out of the selected window.
 
-**Task approval.** With **Approve task**, starting a task authorizes routine navigation, supported text entry and inputs inside the bundled offline VM. A sensitive or unclear action can still pause the task. Windows can show a review dialog over your current app. Screenshot reviews stay in the workspace. **Review each step** asks before each model-driven input. Direct commands such as opening Gmail run when you issue them.
+### Apply for a job in Chrome
+
+1. In **Auto**, choose your Chrome profile and paste the full posting URL. For an embedded Greenhouse application, keep both `for` and `token` in the URL.
+2. Try **“Apply for this role using the information I provide. Stop at the final review.”** On Greenhouse, Lever and Ashby, expand **Prepare a job application** to add contact details. You can also select a PDF or DOCX with “resume”, “résumé” or “CV” in its filename from Downloads.
+3. With an eligible model connected, VISION opens a new Chrome window and uses its accessible text and controls to work through the page. If a question needs your input, answer in Chrome and choose **Continue** or say **“Hey Vision, continue.”** Check the answers and attachment before approving submission.
+
+The site may receive an attachment as soon as the picker closes. Your model can receive page content and proposed inputs. VISION does not retrieve passwords from extensions. Sign in yourself. Some embedded forms, new domains, CAPTCHAs and custom upload controls need manual work. Without an eligible model, supported job links offer local contact prefill only.
+
+### Choose when VISION asks
+
+| Setting | Behavior |
+| --- | --- |
+| **Approve task** | Routine navigation and supported text entry run together. VISION pauses for sensitive or unclear steps. |
+| **No prompts · stop at review** | Routine actions run without prompts. If an action needs review, VISION stops and leaves the signed-in Chrome window open. You can also say “without asking” in a command. |
+| **Review each step** | Review each proposed model input. Direct commands and explicitly selected contact details and attachments still run when requested. |
 
 ### Android
 
-Install the [signed APK](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.5.0/VISION-0.5.0-x64-arm64.apk) on an ARM64 or x86-64 device with Android 7 or newer. Choose **AI key** during setup or set up an on-device model. Enable **Settings → Voice and language → Hands-free**, return to the main screen and say “Hey Vision.” Try voice chat, teach a routine, or enable Accessibility for phone control with Pilot. Your phone can also send work to your PC over a private Tailscale connection. [Android setup and permissions →](docs/android.md)
+Install the [signed APK](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.6.0/VISION-0.6.0-x64-arm64.apk) on an ARM64 or x86-64 device with Android 7 or newer. Choose **AI key** during setup or set up an on-device model. Enable **Settings → Voice and language → Hands-free**, return to the main screen and say “Hey Vision.” Try voice chat, teach a routine, or enable Accessibility for phone control with Pilot. Your phone can also send work to your PC over a private Tailscale connection. [Android setup and permissions →](docs/android.md)
 
 ### Virtual desktop
 
-Choose **NOCA VM** and enter “In the open editor, write a three-item packing list.” Select **Run task**. Allow a few minutes for the desktop to start. With **Approve task**, VISION can click the editor and type the list without pausing between inputs.
+Choose **NOCA VM → Start live desktop**. Click inside the guest and use **Type** or **Press** to work without a provider key. Give VISION a task with an image-capable model, then choose **Live VM** to return to the same desktop and continue. To get a fresh guest that closes when the task ends, run a VM task without starting a live session.
 
-The Windows installer includes a Linux desktop with a text editor, calculator and file manager. Each NOCA VM task starts with a clean slate. The guest runs offline with 2 GB of RAM. VISION sends screenshots to your eligible models from the PC. When a task ends, the desktop and its files disappear. You can review the final screenshot in the console.
+The Windows installer includes QEMU, Linux, a text editor, a calculator, a file manager and a terminal. The guest runs offline with 2 GB of RAM. The PC sends screenshots to eligible models during AI tasks. Closing the live desktop or quitting VISION discards guest files.
 
-![Text entered in Mousepad by NOCA after a click and text entry](docs/assets/guest.png)
+![Manual input and a scripted task sharing the same live editor inside NOCA](docs/assets/guest.png)
 
-*From the automated VM test. A scripted model requested a click and text entry. The screenshot came from the running desktop.*
+[Watch the 20-second walkthrough](https://github.com/SHIPITTOWORLD/VISION/releases/download/v0.6.0/VISION-live-VM.mp4) · Real VM, scripted model replies, startup wait removed.
 
 For a persistent desktop, choose **External VM** and [link a NOCA Lite sandbox](docs/virtual-desktop.md).
 
@@ -136,13 +157,13 @@ A provider switch retries the **model request**. VISION keeps a record of action
 | --- | --- | --- |
 | Auto | “Open my emails.” | Local shortcuts, then task routing for other requests |
 | Ask | “Turn these notes into a launch checklist.” | Your prompt |
-| Browser | “Find the installation instructions on this page.” | A disposable Chromium session for public sites. Choose a Chrome profile to open links directly in that profile |
+| Browser | “Find the installation instructions on this page.” | A disposable Chromium session for public sites. A named profile lets VISION work in a signed-in Chrome window |
 | Windows | “Read the result in Calculator.” | Select one open window by title or use Desktop to switch windows and launch common apps |
-| NOCA VM | “Write a short packing list in the editor.” | A fresh offline desktop included in the installer |
+| NOCA VM | “Write a short packing list in the editor.” | A live session or a fresh offline desktop |
 | External VM | “Check which settings panel is open on the test machine.” | Screenshots and approved inputs on a [linked sandbox](docs/virtual-desktop.md) |
 | Watch | “Check the downloads page hourly and flag a version change.” | Repeated page reads every 15 minutes, hour or day, with the latest report in task history |
 
-Keep the process running and the computer awake for queued work and watches. Reopen the workspace from the Windows tray or your terminal launch link. Restarting VISION stops unfinished work for review. Each interactive task allows up to 24 actions. Each approval expires after five minutes.
+Keep the process running and the computer awake for queued work and watches. Reopen the workspace from the Windows tray or your terminal launch link. Restarting VISION stops unfinished work for review. Each interactive task allows up to 72 actions. Approval requests expire after five minutes. A Chrome handoff allows up to 15 minutes in the workspace.
 
 ## Before you give it control
 
